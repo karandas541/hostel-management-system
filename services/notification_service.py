@@ -17,16 +17,16 @@ def _validated_user_id(user_id):
 
 
 def _authorize_user_target(actor, user_id):
-    verified = require_role(actor, "admin", "student")
+    verified = require_role(actor, "admin", "student", "owner", "accountant", "parent", "guard", "mess")
     user_id = _validated_user_id(user_id)
-    if verified["role"] == "student" and user_id != int(verified["id"]):
-        raise AuthorizationError("Students may access only their own notifications.")
+    if verified["role"] in ("student", "parent", "guard", "mess") and user_id != int(verified["id"]):
+        raise AuthorizationError("Users may access only their own notifications.")
     return verified, user_id
 
 
 def create_notification(user_id, title, message, actor=None):
-    """Create a notification for an active account; admins only."""
-    require_role(actor, "admin")
+    """Create a notification for an active account; admins and accountants."""
+    require_role(actor, "admin", "accountant")
     try:
         user_id = _validated_user_id(user_id)
     except ValueError as error:
@@ -75,27 +75,54 @@ def _save_notification(user_id, title, message, connection=None):
             connection.close()
 
 
-def notify_student_record(student_db_id, title, message, actor=None):
-    """Send an automatic notification to the account linked to a student."""
-    verified = require_role(actor, "admin", "student")
+def notify_student_record(student_db_id, title, message, actor=None, parent_title=None, parent_message=None):
+    """Send an automatic notification to the student account and all linked parent accounts."""
+    verified = require_role(actor, "admin", "student", "accountant", "owner", "parent", "guard", "mess")
     if verified["role"] == "student":
         own_student_id, _ = resolve_student(verified)
         if int(student_db_id) != int(own_student_id):
             raise AuthorizationError("Students may create notifications only for their own account.")
     connection = get_connection()
     try:
-        users = connection.execute(
-            """SELECT users.id
-               FROM students JOIN users
-                 ON lower(trim(users.email)) = lower(trim(students.email))
-               WHERE students.id = ? AND users.role = 'student' AND users.is_active = 1""",
+        stu_row = connection.execute(
+            "SELECT id, student_id, name, email FROM students WHERE id = ?",
             (student_db_id,),
-        ).fetchall()
+        ).fetchone()
+        if not stu_row:
+            return False, "Student not found"
+
+        sid_str = (stu_row[1] or "").strip()
+        sname = stu_row[2] or "Student"
+        semail = (stu_row[3] or "").strip().lower()
+
+        query = """
+            SELECT id, role, student_id FROM users
+            WHERE is_active = 1 AND (
+                (role = 'student' AND (
+                    student_id = ?
+                    OR lower(trim(username)) = lower(trim(?))
+                    OR (email IS NOT NULL AND lower(trim(email)) = ?)
+                ))
+                OR (role = 'parent' AND (
+                    student_id = ?
+                    OR lower(trim(student_id)) = lower(trim(?))
+                ))
+            )
+        """
+        users = connection.execute(query, (sid_str, sid_str, semail, sid_str, sid_str)).fetchall()
     finally:
         connection.close()
+
     outcomes = []
-    for (user_id,) in users:
-        outcomes.append(_save_notification(user_id, title, message))
+    p_title = parent_title or f"Child Safety Alert: {title}"
+    p_msg = parent_message or f"Update for {sname} ({sid_str}): {message}"
+
+    for (u_id, u_role, _) in users:
+        if u_role == "parent":
+            outcomes.append(_save_notification(u_id, p_title, p_msg))
+        else:
+            outcomes.append(_save_notification(u_id, title, message))
+
     return bool(users) and all(success for success, _ in outcomes)
 
 
@@ -148,9 +175,21 @@ def create_announcement(title, message, actor=None):
 
 def get_user_notifications(user_id, actor=None):
     """Get notifications for the requested user, scoped for student accounts."""
-    _, user_id = _authorize_user_target(actor, user_id)
+    verified, user_id = _authorize_user_target(actor, user_id)
     connection = get_connection()
     try:
+        if verified.get("role") == "owner":
+            return connection.execute(
+                """SELECT id, title, message, is_read, created_at
+                   FROM notifications 
+                   WHERE user_id = ? 
+                      OR title LIKE 'Announcement:%'
+                      OR title LIKE '%Owner Notice%'
+                      OR title LIKE 'New Complaint:%'
+                   GROUP BY title, message
+                   ORDER BY created_at DESC, id DESC""",
+                (user_id,),
+            ).fetchall()
         return connection.execute(
             """SELECT id, title, message, is_read, created_at
                FROM notifications WHERE user_id = ? AND lower(title) != 'complaint received'
@@ -163,9 +202,19 @@ def get_user_notifications(user_id, actor=None):
 
 def get_unread_count(user_id, actor=None):
     """Return unread notification count for the requested user."""
-    _, user_id = _authorize_user_target(actor, user_id)
+    verified, user_id = _authorize_user_target(actor, user_id)
     connection = get_connection()
     try:
+        if verified.get("role") == "owner":
+            row = connection.execute(
+                """SELECT COUNT(DISTINCT id) FROM (
+                       SELECT id FROM notifications 
+                       WHERE (user_id = ? OR title LIKE 'Announcement:%' OR title LIKE '%Owner Notice%')
+                         AND is_read = 0
+                   )""",
+                (user_id,),
+            ).fetchone()
+            return row[0] if row else 0
         row = connection.execute(
             """SELECT COUNT(*) FROM notifications
                LEFT JOIN user_settings ON user_settings.user_id = notifications.user_id
@@ -179,15 +228,15 @@ def get_unread_count(user_id, actor=None):
 
 
 def mark_notification_as_read(notification_id, actor=None):
-    """Mark a notification read; student updates are constrained to their own row."""
-    verified = require_role(actor, "admin", "student")
+    """Mark a notification read; student, parent, guard, and mess updates are constrained to their own row."""
+    verified = require_role(actor, "admin", "student", "owner", "accountant", "parent", "guard", "mess")
     try:
         notification_id = _validated_user_id(notification_id)
     except ValueError as error:
         return False, str(error)
     connection = get_connection()
     try:
-        if verified["role"] == "student":
+        if verified["role"] in ("student", "parent", "guard", "mess"):
             cursor = connection.execute(
                 "UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?",
                 (notification_id, verified["id"]),
@@ -211,13 +260,20 @@ def mark_notification_as_read(notification_id, actor=None):
 
 def mark_all_as_read(user_id, actor=None):
     """Mark all unread notifications for one authorized account as read."""
-    _, user_id = _authorize_user_target(actor, user_id)
+    verified, user_id = _authorize_user_target(actor, user_id)
     connection = get_connection()
     try:
-        connection.execute(
-            "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0",
-            (user_id,),
-        )
+        if verified.get("role") == "owner":
+            connection.execute(
+                """UPDATE notifications SET is_read = 1 
+                   WHERE user_id = ? OR title LIKE 'Announcement:%' OR title LIKE '%Owner Notice%'""",
+                (user_id,),
+            )
+        else:
+            connection.execute(
+                "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0",
+                (user_id,),
+            )
         connection.commit()
         return True, "All notifications marked as read."
     except sqlite3.Error:
@@ -249,8 +305,8 @@ def delete_notification(notification_id, actor=None):
 
 
 def get_all_users(actor=None):
-    """Return active user accounts for the admin notification recipient list."""
-    require_role(actor, "admin")
+    """Return active user accounts for the admin/accountant notification recipient list."""
+    require_role(actor, "admin", "accountant")
     connection = get_connection()
     try:
         return connection.execute(

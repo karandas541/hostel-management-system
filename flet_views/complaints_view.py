@@ -1,7 +1,12 @@
 """Modern SaaS Complaints & Grievance View built with Flet."""
 
 import flet as ft
-from services.complaint_service import get_all_complaints, add_complaint, update_complaint_status
+from services.complaint_service import (
+    get_all_complaints,
+    add_complaint,
+    update_complaint_status,
+    notify_warden_about_complaint,
+)
 from flet_views.theme import get_colors
 
 
@@ -29,20 +34,14 @@ class ComplaintsSubView(ft.Column):
         self.load_data()
 
     def _build_header(self) -> ft.Control:
-        return ft.Row(
-            controls=[
-                ft.Column(
-                    controls=[
-                        ft.Text("Complaints & Support Tickets", size=22, weight=ft.FontWeight.BOLD),
-                        ft.Text("Submit maintenance tickets, track resolutions, and manage feedback", size=12, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
-                    ],
-                    spacing=2,
-                    expand=True,
-                ),
+        is_staff = self.user.get("role") in ("admin", "owner")
+        action_controls = []
+        if not is_staff:
+            action_controls.append(
                 ft.FilledButton(
                     content=ft.Row(
                         controls=[
-                            ft.Icon(ft.Icons.ADD_COMMENT_ROUNDED, size=16, color=ft.Colors.WHITE),
+                            ft.Icon(ft.Icons.ADD_COMMENT_ROUNDED, size=13, color=ft.Colors.WHITE),
                             ft.Text("New Complaint", size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
                         ],
                         spacing=6,
@@ -50,10 +49,23 @@ class ComplaintsSubView(ft.Column):
                     style=ft.ButtonStyle(
                         bgcolor=ft.Colors.INDIGO_600,
                         shape=ft.RoundedRectangleBorder(radius=10),
-                        padding=ft.Padding.symmetric(horizontal=16, vertical=12),
+                        padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                     ),
                     on_click=self._open_new_complaint_dialog,
+                )
+            )
+
+        return ft.Row(
+            controls=[
+                ft.Column(
+                    controls=[
+                        ft.Text("Complaints & Support Tickets", size=15, weight=ft.FontWeight.BOLD),
+                        ft.Text("Submit maintenance tickets, track resolutions, and manage feedback", size=12, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
+                    ],
+                    spacing=2,
+                    expand=True,
                 ),
+                ft.Row(controls=action_controls, spacing=10) if action_controls else ft.Container(),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -62,7 +74,7 @@ class ComplaintsSubView(ft.Column):
     def load_data(self):
         colors = get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)
         try:
-            complaints = get_all_complaints(actor=self.user)
+            complaints = get_all_complaints(actor=self.user, include_all=True)
             if not complaints:
                 self.list_container.controls = [
                     ft.Container(
@@ -75,7 +87,9 @@ class ComplaintsSubView(ft.Column):
                 return
 
             cards = []
-            is_admin = self.user.get("role") == "admin"
+            role = self.user.get("role")
+            is_warden = (role == "admin")
+            is_owner = (role == "owner")
 
             for c in complaints:
                 cid = c[0]
@@ -106,8 +120,14 @@ class ComplaintsSubView(ft.Column):
                     bgcolor=ft.Colors.with_opacity(0.12, prio_color),
                 )
 
+                header_badges = [
+                    ft.Text(f"#{cid:03d} · {cat}", size=14, weight=ft.FontWeight.BOLD),
+                    prio_chip,
+                    status_chip,
+                ]
+
                 actions = []
-                if is_admin and status not in ("Resolved", "Closed"):
+                if is_warden and status not in ("Resolved", "Closed"):
                     actions.append(
                         ft.FilledButton(
                             "Mark Resolved",
@@ -117,6 +137,41 @@ class ComplaintsSubView(ft.Column):
                             on_click=lambda e, comp_id=cid: self._resolve_ticket(comp_id),
                         )
                     )
+                elif is_owner and status not in ("Resolved", "Closed"):
+                    header_badges.append(
+                        ft.Container(
+                            content=ft.Row(
+                                controls=[
+                                    ft.Icon(ft.Icons.SHIELD_ROUNDED, size=11, color=ft.Colors.AMBER_600),
+                                    ft.Text("Warden Action Pending", size=9, weight=ft.FontWeight.BOLD, color=ft.Colors.AMBER_600),
+                                ],
+                                spacing=3,
+                                tight=True,
+                            ),
+                            padding=ft.Padding.symmetric(horizontal=7, vertical=2),
+                            border_radius=8,
+                            bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.AMBER_600),
+                        )
+                    )
+                    actions.append(
+                        ft.OutlinedButton(
+                            content=ft.Row(
+                                controls=[
+                                    ft.Icon(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, size=15, color=ft.Colors.AMBER_600),
+                                    ft.Text("Notify Warden", size=12, weight=ft.FontWeight.W_600, color=ft.Colors.AMBER_600),
+                                ],
+                                spacing=5,
+                                tight=True,
+                            ),
+                            style=ft.ButtonStyle(
+                                shape=ft.RoundedRectangleBorder(radius=8),
+                                side=ft.BorderSide(1, ft.Colors.AMBER_600),
+                                padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                            ),
+                            tooltip="Send resolution reminder notification to Warden",
+                            on_click=lambda e, comp_id=cid: self._notify_warden(comp_id),
+                        )
+                    )
 
                 card = ft.Container(
                     content=ft.Row(
@@ -124,11 +179,7 @@ class ComplaintsSubView(ft.Column):
                             ft.Column(
                                 controls=[
                                     ft.Row(
-                                        controls=[
-                                            ft.Text(f"#{cid:03d} · {cat}", size=14, weight=ft.FontWeight.BOLD),
-                                            prio_chip,
-                                            status_chip,
-                                        ],
+                                        controls=header_badges,
                                         spacing=8,
                                     ),
                                     ft.Text(desc, size=13),
@@ -158,12 +209,34 @@ class ComplaintsSubView(ft.Column):
         success, msg = update_complaint_status(comp_id, "Resolved", actor=self.user)
         if success:
             self.load_data()
-            self.app_page.snack_bar = ft.SnackBar(ft.Text("Ticket resolved!"), bgcolor=ft.Colors.GREEN_600)
-            self.app_page.snack_bar.open = True
+            self._show_toast("Ticket resolved successfully!")
         else:
-            self.app_page.snack_bar = ft.SnackBar(ft.Text(f"Failed: {msg}"), bgcolor=ft.Colors.RED_600)
-            self.app_page.snack_bar.open = True
-        self.app_page.update()
+            self._show_toast(f"Failed: {msg}", is_error=True)
+
+    def _notify_warden(self, comp_id: int):
+        success, msg = notify_warden_about_complaint(comp_id, actor=self.user)
+        if success:
+            self._show_toast(f"Notification sent to Warden for Ticket #{comp_id:03d}!")
+        else:
+            self._show_toast(f"Failed: {msg}", is_error=True)
+
+    def _show_toast(self, message: str, is_error: bool = False):
+        sb = ft.SnackBar(
+            content=ft.Text(message, color=ft.Colors.WHITE, size=12, weight=ft.FontWeight.W_500),
+            bgcolor=ft.Colors.RED_600 if is_error else ft.Colors.GREEN_600,
+            duration=ft.Duration(seconds=3),
+        )
+        try:
+            self.app_page.snack_bar = sb
+        except Exception:
+            try:
+                self.app_page.show_dialog(sb)
+            except Exception:
+                pass
+        try:
+            self.app_page.update()
+        except Exception:
+            pass
 
     def _open_new_complaint_dialog(self, _):
         stu_id_field = ft.TextField(
@@ -187,6 +260,7 @@ class ComplaintsSubView(ft.Column):
         desc_field = ft.TextField(label="Description of issue", multiline=True, min_lines=3, border_radius=8)
 
         dlg = ft.AlertDialog(
+            modal=False,
             title=ft.Text("Submit New Complaint", weight=ft.FontWeight.BOLD),
             content=ft.Container(
                 content=ft.Column([stu_id_field, cat_dropdown, prio_dropdown, desc_field], spacing=10),
@@ -203,13 +277,32 @@ class ComplaintsSubView(ft.Column):
                 ),
             ],
         )
-        self.app_page.overlay.append(dlg)
-        dlg.open = True
-        self.app_page.update()
+        try:
+            self.app_page.show_dialog(dlg)
+        except Exception:
+            dlg.open = True
+            if dlg not in self.app_page.overlay:
+                self.app_page.overlay.append(dlg)
+            self.app_page.update()
 
     def _close_dialog(self, dlg):
-        dlg.open = False
-        self.app_page.update()
+        try:
+            self.app_page.pop_dialog()
+        except Exception:
+            pass
+        try:
+            dlg.open = False
+        except Exception:
+            pass
+        try:
+            if dlg in self.app_page.overlay:
+                self.app_page.overlay.remove(dlg)
+        except Exception:
+            pass
+        try:
+            self.app_page.update()
+        except Exception:
+            pass
 
     def _save_new_complaint(self, dlg, sid, cat, prio, desc):
         success, msg = add_complaint(
@@ -220,11 +313,8 @@ class ComplaintsSubView(ft.Column):
             actor=self.user,
         )
         if success:
-            dlg.open = False
+            self._close_dialog(dlg)
             self.load_data()
-            self.app_page.snack_bar = ft.SnackBar(ft.Text("Complaint submitted!"), bgcolor=ft.Colors.GREEN_600)
-            self.app_page.snack_bar.open = True
+            self._show_toast("Complaint submitted successfully!")
         else:
-            self.app_page.snack_bar = ft.SnackBar(ft.Text(f"Failed: {msg}"), bgcolor=ft.Colors.RED_600)
-            self.app_page.snack_bar.open = True
-        self.app_page.update()
+            self._show_toast(f"Failed: {msg}", is_error=True)

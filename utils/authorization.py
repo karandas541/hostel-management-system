@@ -72,14 +72,18 @@ def load_actor(actor):
 def require_role(actor, *allowed_roles):
     """Return the verified actor or reject the operation."""
     verified = load_actor(actor)
-    if verified["role"] not in allowed_roles:
-        raise AuthorizationError("You do not have permission to perform this action.")
-    return verified
+    user_role = verified.get("role")
+    if user_role in allowed_roles:
+        return verified
+    # Owner (Main Admin) has full super-admin access across all admin functions
+    if user_role == "owner" and ("admin" in allowed_roles or "owner" in allowed_roles):
+        return verified
+    raise AuthorizationError("You do not have permission to perform this action.")
 
 
 def resolve_student(actor):
-    """Resolve a student login by its student_id or email mapping."""
-    verified = require_role(actor, "student")
+    """Resolve a student login by its student_id or email mapping; supports student and parent roles."""
+    verified = require_role(actor, "student", "parent")
     user_id = verified.get("id")
     email = (verified.get("email") or "").strip()
     username = (verified.get("username") or "").strip()
@@ -133,7 +137,7 @@ def resolve_student_target(actor, student_id):
         if str(student_id).strip().casefold() != str(own_student_id).casefold():
             raise AuthorizationError("Students may access only their own records.")
         return own_id, verified
-    if verified["role"] != "admin":
+    if verified["role"] not in ("admin", "owner", "guard"):
         raise AuthorizationError("You do not have permission to perform this action.")
 
     connection = get_connection()

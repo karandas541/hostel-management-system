@@ -4,9 +4,8 @@ import flet as ft
 from datetime import datetime
 from services.student_service import get_student_dashboard_data, update_student_contact
 from services.complaint_service import add_complaint
-from services.attendance_service import mark_entry, mark_exit
 from utils.validators import validate_real_mobile_phone, validate_real_gmail
-from flet_views.theme import get_colors, attach_date_picker
+from flet_views.theme import get_colors, attach_date_picker, build_responsive_table
 
 
 class StudentDashboardSubView(ft.Column):
@@ -72,8 +71,8 @@ class StudentDashboardSubView(ft.Column):
 
         # Build UI Elements
         header_banner = self._build_header_banner(student, room, colors)
-        stat_cards = self._build_stat_cards(room, fees, attendance, complaints, colors)
         tabs_section = self._build_tabs_wrapper(student, room, roommates, fees, attendance, complaints, announcements, colors)
+        stat_cards = self._build_stat_cards(room, fees, attendance, complaints, colors)
 
         self.content_container.controls = [
             header_banner,
@@ -103,33 +102,32 @@ class StudentDashboardSubView(ft.Column):
         left_info = ft.Row(
             controls=[
                 ft.Container(
-                    content=ft.Text(initials, size=20, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                    width=52,
-                    height=52,
-                    border_radius=14,
+                    content=ft.Text(initials, size=15, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                    width=38,
+                    height=38,
+                    border_radius=10,
                     bgcolor=ft.Colors.INDIGO_600,
                     alignment=ft.Alignment.CENTER,
-                    shadow=ft.BoxShadow(blur_radius=8, color=ft.Colors.with_opacity(0.25, ft.Colors.INDIGO_700)),
                 ),
                 ft.Column(
                     controls=[
                         ft.Row(
                             controls=[
-                                ft.Text(f"{greeting}, {name} 👋", size=18, weight=ft.FontWeight.BOLD, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                                ft.Text(f"{greeting}, {name} 👋", size=15, weight=ft.FontWeight.BOLD, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
                                 ft.Container(
-                                    content=ft.Text("STUDENT", size=9, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_300),
-                                    padding=ft.Padding.symmetric(horizontal=7, vertical=2),
-                                    border_radius=10,
+                                    content=ft.Text("STUDENT", size=8.5, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_300),
+                                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                                    border_radius=6,
                                     bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.INDIGO_400),
                                 ),
                                 ft.Container(
-                                    content=ft.Text(student.get("status") or "Active", size=9, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400),
-                                    padding=ft.Padding.symmetric(horizontal=7, vertical=2),
-                                    border_radius=10,
+                                    content=ft.Text(student.get("status") or "Active", size=8.5, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400),
+                                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                                    border_radius=6,
                                     bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.GREEN_400),
                                 ),
                             ],
-                            spacing=6,
+                            spacing=5,
                             vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         ),
                         ft.Text(f"Student ID: {student_id}  |  {course_str}", size=11, color=colors["text_muted"], no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
@@ -240,6 +238,7 @@ class StudentDashboardSubView(ft.Column):
             icon=ft.Icons.HOTEL_ROUNDED,
             accent=ft.Colors.INDIGO_500,
             colors=colors,
+            on_click=lambda _: self.switch_to_tab(1) if hasattr(self, "switch_to_tab") else None,
         )
 
         # Card 2: Fee Balance
@@ -254,6 +253,7 @@ class StudentDashboardSubView(ft.Column):
             icon=ft.Icons.PAYMENTS_ROUNDED,
             accent=bal_color,
             colors=colors,
+            on_click=lambda _: self.switch_to_tab(2) if hasattr(self, "switch_to_tab") else None,
         )
 
         # Card 3: Today's Attendance
@@ -268,7 +268,7 @@ class StudentDashboardSubView(ft.Column):
             att_accent = ft.Colors.GREEN_500
         else:
             att_val = "Not Logged"
-            att_sub = "No gate punch today"
+            att_sub = "No gate movement today"
             att_accent = ft.Colors.AMBER_500
 
         card3 = self._stat_card(
@@ -278,6 +278,7 @@ class StudentDashboardSubView(ft.Column):
             icon=ft.Icons.CHECKLIST_ROUNDED,
             accent=att_accent,
             colors=colors,
+            on_click=lambda _: self.switch_to_tab(3) if hasattr(self, "switch_to_tab") else None,
         )
 
         # Card 4: Complaints
@@ -293,6 +294,7 @@ class StudentDashboardSubView(ft.Column):
             icon=ft.Icons.CHAT_BUBBLE_ROUNDED,
             accent=comp_accent,
             colors=colors,
+            on_click=lambda _: self.switch_to_tab(4) if hasattr(self, "switch_to_tab") else None,
         )
 
         return ft.Row(
@@ -300,49 +302,51 @@ class StudentDashboardSubView(ft.Column):
             spacing=14,
         )
 
-    def _stat_card(self, title: str, val: str, sub: str, icon: str, accent: str, colors: dict) -> ft.Control:
+    def _stat_card(self, title: str, val: str, sub: str, icon: str, accent: str, colors: dict, on_click=None) -> ft.Control:
         return ft.Container(
             content=ft.Row(
                 controls=[
-                    ft.Container(width=4, height=48, border_radius=2, bgcolor=accent),
+                    ft.Container(width=3, height=36, border_radius=2, bgcolor=accent),
                     ft.Column(
                         controls=[
-                            ft.Text(title, size=10, weight=ft.FontWeight.BOLD, color=colors["text_muted"]),
-                            ft.Text(val, size=18, weight=ft.FontWeight.BOLD, color=colors["text"]),
-                            ft.Text(sub, size=11, color=colors["text_muted"], no_wrap=True),
+                            ft.Text(title, size=9.5, weight=ft.FontWeight.BOLD, color=colors["text_muted"]),
+                            ft.Text(val, size=14, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(sub, size=10, color=colors["text_muted"], no_wrap=True),
                         ],
-                        spacing=2,
+                        spacing=1,
                         expand=True,
                     ),
                     ft.Container(
-                        content=ft.Icon(icon, size=22, color=accent),
-                        width=42,
-                        height=42,
-                        border_radius=10,
+                        content=ft.Icon(icon, size=16, color=accent),
+                        width=32,
+                        height=32,
+                        border_radius=8,
                         bgcolor=ft.Colors.with_opacity(0.12, accent),
                         alignment=ft.Alignment.CENTER,
                     ),
                 ],
-                spacing=12,
+                spacing=10,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             expand=True,
-            padding=16,
-            border_radius=14,
+            padding=10,
+            border_radius=10,
             bgcolor=colors["surface"],
             border=ft.Border.all(1, colors["border"]),
+            ink=True if on_click else False,
+            on_click=on_click,
         )
 
     # ── Custom Modern Pill Navigation Bar ─────────────────────────────────────
     def _build_tabs_wrapper(self, student, room, roommates, fees, attendance, complaints, announcements, colors) -> ft.Control:
         tab_defs = [
-            ("Profile Details", ft.Icons.PERSON_PIN_ROUNDED),
-            ("Room & Roommates", ft.Icons.MEETING_ROOM_ROUNDED),
-            ("Fees & Receipts", ft.Icons.RECEIPT_LONG_ROUNDED),
-            ("Attendance & Punches", ft.Icons.ACCESS_TIME_ROUNDED),
-            ("Complaints Tracker", ft.Icons.REPORT_PROBLEM_OUTLINED),
-            ("Weekly Mess Menu", ft.Icons.RESTAURANT_MENU_ROUNDED),
-            ("Notices & Rules", ft.Icons.CAMPAIGN_ROUNDED),
+            ("Profile", ft.Icons.PERSON_PIN_ROUNDED),
+            ("Room & Bed", ft.Icons.MEETING_ROOM_ROUNDED),
+            ("Fees", ft.Icons.RECEIPT_LONG_ROUNDED),
+            ("Attendance", ft.Icons.ACCESS_TIME_ROUNDED),
+            ("Complaints", ft.Icons.REPORT_PROBLEM_OUTLINED),
+            ("Mess Menu", ft.Icons.RESTAURANT_MENU_ROUNDED),
+            ("Notices", ft.Icons.CAMPAIGN_ROUNDED),
         ]
 
         def get_tab_content(idx: int):
@@ -371,12 +375,14 @@ class StudentDashboardSubView(ft.Column):
             self.tab_content_area.content = get_tab_content(new_idx)
             self.app_page.update()
 
+        self.switch_to_tab = on_tab_click
+
         for idx, (label, icon) in enumerate(tab_defs):
             is_active = (idx == self.selected_tab_idx)
             btn = ft.Container(
                 content=ft.Row(
                     controls=[
-                        ft.Icon(icon, size=15, color=ft.Colors.WHITE if is_active else colors["text_muted"]),
+                        ft.Icon(icon, size=14, color=ft.Colors.WHITE if is_active else colors["text_muted"]),
                         ft.Text(
                             label,
                             size=12,
@@ -384,10 +390,10 @@ class StudentDashboardSubView(ft.Column):
                             color=ft.Colors.WHITE if is_active else colors["text_muted"],
                         ),
                     ],
-                    spacing=6,
+                    spacing=5,
                 ),
-                padding=ft.Padding.symmetric(horizontal=14, vertical=8),
-                border_radius=20,
+                padding=ft.Padding.symmetric(horizontal=12, vertical=7),
+                border_radius=18,
                 bgcolor=ft.Colors.INDIGO_600 if is_active else colors["surface_alt"],
                 ink=True,
                 on_click=lambda e, i=idx: on_tab_click(i),
@@ -399,7 +405,8 @@ class StudentDashboardSubView(ft.Column):
             content=ft.Row(
                 controls=tab_pills,
                 spacing=8,
-                scroll=ft.ScrollMode.AUTO,
+                scroll=ft.ScrollMode.HIDDEN,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             padding=ft.Padding.symmetric(vertical=4),
         )
@@ -688,37 +695,26 @@ class StudentDashboardSubView(ft.Column):
         rows = []
         if payments:
             for p in payments:
-                rows.append(
-                    ft.DataRow(
-                        cells=[
-                            ft.DataCell(ft.Text(p["receipt"], weight=ft.FontWeight.BOLD)),
-                            ft.DataCell(ft.Text(p["date"])),
-                            ft.DataCell(ft.Text(p["mode"])),
-                            ft.DataCell(ft.Text(f"₹{p['amount']:,.2f}", weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_500)),
-                            ft.DataCell(
-                                ft.OutlinedButton(
-                                    content=ft.Row([ft.Icon(ft.Icons.RECEIPT_ROUNDED, size=13), ft.Text("View Receipt", size=11)], spacing=4),
-                                    style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6)),
-                                    on_click=lambda e, item=p: self._open_receipt_dialog(item, student, room),
-                                )
-                            ),
-                        ]
-                    )
-                )
-            table = ft.DataTable(
-                columns=[
-                    ft.DataColumn(ft.Text("RECEIPT NO.", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                    ft.DataColumn(ft.Text("PAYMENT DATE", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                    ft.DataColumn(ft.Text("MODE", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                    ft.DataColumn(ft.Text("AMOUNT", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                    ft.DataColumn(ft.Text("ACTION / RECEIPT", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                ],
-                rows=rows,
-                border_radius=10,
-                heading_row_color=colors["surface_alt"],
-                column_spacing=24,
-            )
-            pay_display = ft.Container(content=table, border_radius=10, border=ft.Border.all(1, colors["border"]))
+                rows.append([
+                    ft.Text(p["receipt"], weight=ft.FontWeight.BOLD),
+                    ft.Text(p["date"], no_wrap=True),
+                    ft.Text(p["mode"], no_wrap=True),
+                    ft.Text(f"₹{p['amount']:,.2f}", weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_500, no_wrap=True),
+                    ft.OutlinedButton(
+                        content=ft.Row([ft.Icon(ft.Icons.RECEIPT_ROUNDED, size=13), ft.Text("View Receipt", size=11)], spacing=4),
+                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6)),
+                        on_click=lambda e, item=p: self._open_receipt_dialog(item, student, room),
+                    ),
+                ])
+            columns = [
+                {"title": "RECEIPT NO.", "weight": 22},
+                {"title": "PAYMENT DATE", "weight": 20},
+                {"title": "MODE", "weight": 16},
+                {"title": "AMOUNT", "weight": 20},
+                {"title": "ACTION / RECEIPT", "weight": 22},
+            ]
+            table = build_responsive_table(columns=columns, rows=rows, colors=colors)
+            pay_display = ft.Container(content=table, border_radius=10, border=ft.Border.all(1, colors["border"]), padding=10)
         else:
             pay_display = ft.Container(
                 content=ft.Text("No payment receipts recorded yet.", size=12, color=colors["text_muted"]),
@@ -818,13 +814,124 @@ class StudentDashboardSubView(ft.Column):
 
         dlg = ft.AlertDialog(
             content=content,
+            scrollable=True,
+            content_padding=ft.Padding.symmetric(horizontal=20, vertical=12),
+            actions_padding=ft.Padding.only(left=20, right=20, bottom=16, top=8),
             actions=[
+                ft.OutlinedButton(
+                    content=ft.Row(
+                        controls=[
+                            ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, size=16, color=ft.Colors.INDIGO_600),
+                            ft.Text("Download Receipt", size=13, color=ft.Colors.INDIGO_600, weight=ft.FontWeight.BOLD),
+                        ],
+                        spacing=6,
+                    ),
+                    on_click=lambda _: self._download_receipt(payment, student, room),
+                ),
                 ft.FilledButton("Close", on_click=lambda _: self._close_dlg(dlg)),
             ],
         )
         self.app_page.overlay.append(dlg)
         dlg.open = True
         self.app_page.update()
+
+    def _download_receipt(self, payment: dict, student: dict, room: dict):
+        rcpt_no = payment.get("receipt") or "REC"
+        default_filename = f"Receipt_{rcpt_no}.pdf"
+
+        is_web = getattr(self.app_page, "web", False)
+        if is_web:
+            import os
+            downloads_dir = os.path.abspath("assets/downloads")
+            os.makedirs(downloads_dir, exist_ok=True)
+            dest_path = os.path.join(downloads_dir, default_filename)
+        else:
+            from flet_views.reports_view import prompt_save_file
+            dest_path = prompt_save_file(
+                default_filename=default_filename,
+                defaultextension=".pdf",
+                filetypes=[("PDF Document (*.pdf)", "*.pdf"), ("All Files (*.*)", "*.*")],
+            )
+            if not dest_path:
+                return
+
+        try:
+            import os
+            from reportlab.lib.pagesizes import letter
+            from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+            from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+            from reportlab.lib import colors as r_colors
+
+            doc = SimpleDocTemplate(dest_path, pagesize=letter, rightMargin=40, leftMargin=40, topMargin=40, bottomMargin=40)
+            styles = getSampleStyleSheet()
+
+            title_style = ParagraphStyle(
+                'ReceiptTitle',
+                parent=styles['Heading1'],
+                fontSize=20,
+                leading=24,
+                textColor=r_colors.HexColor('#312E81'),
+                alignment=1,
+            )
+            sub_style = ParagraphStyle(
+                'ReceiptSub',
+                parent=styles['Normal'],
+                fontSize=11,
+                leading=15,
+                textColor=r_colors.HexColor('#6B7280'),
+                alignment=1,
+            )
+
+            elements = []
+            elements.append(Paragraph('<b>HOSTEL MANAGEMENT SYSTEM</b>', title_style))
+            elements.append(Paragraph('Official Fee Payment Receipt · Verified Record', sub_style))
+            elements.append(Spacer(1, 15))
+
+            room_str = f"Room {room['room_number']} (Bed #{room['bed_number']})" if room else "Not Assigned"
+            amt_val = float(payment.get("amount", 0))
+
+            data = [
+                ['Receipt Number:', str(payment.get('receipt', '—')), 'Status:', 'VERIFIED & PAID'],
+                ['Student Name:', str(student.get('name', '—')), 'Student ID:', str(student.get('student_id', '—'))],
+                ['Course / Branch:', f"{student.get('course', '—')} ({student.get('branch', '—')})", 'Room Allocation:', room_str],
+                ['Payment Date:', str(payment.get('date', '—')), 'Payment Mode:', str(payment.get('mode', 'UPI'))],
+                ['Total Amount Paid:', f"Rs. {amt_val:,.2f}", '', ''],
+            ]
+
+            t = Table(data, colWidths=[120, 150, 110, 150])
+            t.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,-1), r_colors.HexColor('#F8FAFC')),
+                ('GRID', (0,0), (-1,-1), 0.5, r_colors.HexColor('#CBD5E1')),
+                ('FONTNAME', (0,0), (-1,-1), 'Helvetica'),
+                ('FONTSIZE', (0,0), (-1,-1), 10),
+                ('TEXTCOLOR', (0,0), (0,-1), r_colors.HexColor('#475569')),
+                ('TEXTCOLOR', (2,0), (2,-1), r_colors.HexColor('#475569')),
+                ('FONTNAME', (0,-1), (1,-1), 'Helvetica-Bold'),
+                ('TEXTCOLOR', (1,-1), (1,-1), r_colors.HexColor('#16A34A')),
+                ('BOTTOMPADDING', (0,0), (-1,-1), 8),
+                ('TOPPADDING', (0,0), (-1,-1), 8),
+            ]))
+            elements.append(t)
+            elements.append(Spacer(1, 15))
+
+            footer_style = ParagraphStyle(
+                'ReceiptFooter',
+                parent=styles['Normal'],
+                fontSize=9,
+                textColor=r_colors.HexColor('#94A3B8'),
+                alignment=1,
+            )
+            elements.append(Paragraph('This is an official system-generated digital receipt for hostel accommodation dues. Generated on ' + datetime.now().strftime('%Y-%m-%d %H:%M:%S'), footer_style))
+
+            doc.build(elements)
+            if is_web:
+                self.app_page.launch_url(f"/downloads/{default_filename}")
+                self._show_toast(f"Receipt downloaded: {default_filename}")
+            else:
+                self._show_toast(f"Receipt saved successfully to {os.path.basename(dest_path)}!")
+        except Exception as e:
+            self._show_toast(f"Failed to generate receipt: {e}", is_err=True)
+
 
     def _rcpt_row(self, label: str, val: str, is_bold: bool = False):
         return ft.Row(
@@ -843,19 +950,8 @@ class StudentDashboardSubView(ft.Column):
         in_time = today.get("entry") or "—"
         out_time = today.get("exit") or "—"
 
-        status_text = "Checked In" if today.get("entry") and not today.get("exit") else "Completed" if today.get("exit") else "No punch yet"
+        status_text = "Checked In" if today.get("entry") and not today.get("exit") else "Completed" if today.get("exit") else "No entry logged yet"
         status_color = ft.Colors.GREEN_500 if today.get("entry") and not today.get("exit") else ft.Colors.BLUE_500 if today.get("exit") else ft.Colors.AMBER_500
-
-        def do_punch(is_entry: bool):
-            if is_entry:
-                ok, msg = mark_entry(student_id=student_id, actor=self.user)
-            else:
-                ok, msg = mark_exit(student_id=student_id, actor=self.user)
-            if ok:
-                self.load_data()
-                self._show_toast(f"Gate punch recorded: {msg}")
-            else:
-                self._show_toast(f"Punch failed: {msg}", is_err=True)
 
         today_card = ft.Container(
             content=ft.Row(
@@ -888,21 +984,22 @@ class StudentDashboardSubView(ft.Column):
                         ],
                         spacing=2,
                     ),
-                    # Interactive Punch buttons
-                    ft.Row(
-                        controls=[
-                            ft.FilledButton(
-                                content=ft.Row([ft.Icon(ft.Icons.LOGIN_ROUNDED, size=14), ft.Text("Punch IN", size=12)], spacing=4),
-                                style=ft.ButtonStyle(bgcolor=ft.Colors.GREEN_700, shape=ft.RoundedRectangleBorder(radius=8)),
-                                on_click=lambda _: do_punch(True),
-                            ),
-                            ft.FilledButton(
-                                content=ft.Row([ft.Icon(ft.Icons.LOGOUT_ROUNDED, size=14), ft.Text("Punch OUT", size=12)], spacing=4),
-                                style=ft.ButtonStyle(bgcolor=ft.Colors.AMBER_800, shape=ft.RoundedRectangleBorder(radius=8)),
-                                on_click=lambda _: do_punch(False),
-                            ),
-                        ],
-                        spacing=8,
+                    # Read-only verification badge (Managed by Warden / Guard at gate scanner)
+                    ft.Container(
+                        content=ft.Row(
+                            controls=[
+                                ft.Icon(ft.Icons.SECURITY_ROUNDED, size=16, color=ft.Colors.TEAL_400),
+                                ft.Column([
+                                    ft.Text("Warden Verified Gate Pass", size=12, weight=ft.FontWeight.BOLD, color=ft.Colors.TEAL_400),
+                                    ft.Text("Entry/Exit logged by Warden at gate", size=10, color=colors["text_muted"]),
+                                ], spacing=1),
+                            ],
+                            spacing=8,
+                        ),
+                        padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                        border_radius=8,
+                        bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.TEAL_400),
+                        border=ft.Border.all(1, ft.Colors.with_opacity(0.25, ft.Colors.TEAL_400)),
                     ),
                 ],
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -917,36 +1014,25 @@ class StudentDashboardSubView(ft.Column):
         rows = []
         if history:
             for a in history:
-                rows.append(
-                    ft.DataRow(
-                        cells=[
-                            ft.DataCell(ft.Text(a["date"], weight=ft.FontWeight.W_500)),
-                            ft.DataCell(ft.Text(a["entry"][-8:] if a["entry"] != "—" else "—")),
-                            ft.DataCell(ft.Text(a["exit"][-8:] if a["exit"] != "—" else "—")),
-                            ft.DataCell(
-                                ft.Container(
-                                    content=ft.Text("Present", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400),
-                                    padding=ft.Padding.symmetric(horizontal=8, vertical=2),
-                                    border_radius=8,
-                                    bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.GREEN_400),
-                                )
-                            ),
-                        ]
-                    )
-                )
-            table = ft.DataTable(
-                columns=[
-                    ft.DataColumn(ft.Text("DATE", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                    ft.DataColumn(ft.Text("GATE IN", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                    ft.DataColumn(ft.Text("GATE OUT", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                    ft.DataColumn(ft.Text("STATUS", weight=ft.FontWeight.BOLD, size=11, color=colors["text_muted"])),
-                ],
-                rows=rows,
-                border_radius=10,
-                heading_row_color=colors["surface_alt"],
-                column_spacing=24,
-            )
-            hist_display = ft.Container(content=table, border_radius=10, border=ft.Border.all(1, colors["border"]))
+                rows.append([
+                    ft.Text(a["date"], weight=ft.FontWeight.W_500),
+                    ft.Text(a["entry"][-8:] if a["entry"] != "—" else "—"),
+                    ft.Text(a["exit"][-8:] if a["exit"] != "—" else "—"),
+                    ft.Container(
+                        content=ft.Text("Present", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400),
+                        padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+                        border_radius=8,
+                        bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.GREEN_400),
+                    ),
+                ])
+            columns = [
+                {"title": "DATE", "weight": 25},
+                {"title": "GATE IN", "weight": 25},
+                {"title": "GATE OUT", "weight": 25},
+                {"title": "STATUS", "weight": 25},
+            ]
+            table = build_responsive_table(columns=columns, rows=rows, colors=colors)
+            hist_display = ft.Container(content=table, border_radius=10, border=ft.Border.all(1, colors["border"]), padding=10)
         else:
             hist_display = ft.Container(
                 content=ft.Text("No attendance punch history logged yet.", size=12, color=colors["text_muted"]),
@@ -1074,15 +1160,31 @@ class StudentDashboardSubView(ft.Column):
         days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         today_name = datetime.now().strftime("%A")
 
-        weekly_menu = {
-            "Monday": {"b": "Aloo Paratha, Curd, Tea / Coffee", "l": "Dal Makhani, Rice, Roti, Seasonal Veg, Salad", "s": "Samosa, Masala Chai", "d": "Paneer Butter Masala, Roti, Jeera Rice, Gulab Jamun"},
-            "Tuesday": {"b": "Idli Sambhar, Coconut Chutney, Tea", "l": "Rajma Masala, Steamed Rice, Roti, Boondi Raita", "s": "Veg Sandwich, Tea", "d": "Mix Veg Curry, Dal Tadka, Roti, Rice, Kheer"},
-            "Wednesday": {"b": "Poha, Boiled Egg / Sprouts, Tea", "l": "Chole Bhature / Rice, Kadhi Pakora, Salad", "s": "Biscuits, Tea / Milk", "d": "Butter Chicken / Shahi Paneer, Naan, Rice"},
-            "Thursday": {"b": "Uttapam, Sambhar, Green Chutney", "l": "Dal Fry, Jeera Aloo, Roti, Rice, Curd", "s": "Patties, Hot Coffee", "d": "Egg Curry / Malai Kofta, Roti, Rice, Halwa"},
-            "Friday": {"b": "Puri Bhaji, Banana, Tea / Coffee", "l": "Veg Biryani, Mirchi Salan, Raita, Papad", "s": "Bread Pakora, Tea", "d": "Dal Tadka, Bhindi Masala, Roti, Pulao, Custard"},
-            "Saturday": {"b": "Methi Thepla, Pickle, Curd, Tea", "l": "Khichdi, Kadhi, Aloo Chokha, Papad", "s": "Maggi Noodles, Coffee", "d": "Palak Paneer, Phulka, Steamed Rice, Sweet"},
-            "Sunday": {"b": "Masala Dosa, Sambhar, Chutney", "l": "Special Veg Thali / Chicken Curry, Pulao, Roti", "s": "Cake, Masala Tea", "d": "Matar Paneer, Tandoori Roti, Veg Pulao, Ice Cream"},
-        }
+        from services.mess_service import get_weekly_mess_menu
+        try:
+            db_menu = get_weekly_mess_menu(actor=self.user)
+            weekly_menu = {
+                item["day_of_week"]: {
+                    "b": item["breakfast"],
+                    "l": item["lunch"],
+                    "s": item["snacks"],
+                    "d": item["dinner"],
+                }
+                for item in db_menu
+            }
+        except Exception:
+            weekly_menu = {}
+
+        if not weekly_menu:
+            weekly_menu = {
+                "Monday": {"b": "Aloo Paratha, Curd, Tea / Coffee", "l": "Dal Makhani, Rice, Roti, Seasonal Veg, Salad", "s": "Samosa, Masala Chai", "d": "Paneer Butter Masala, Roti, Jeera Rice, Gulab Jamun"},
+                "Tuesday": {"b": "Idli Sambhar, Coconut Chutney, Tea", "l": "Rajma Masala, Steamed Rice, Roti, Boondi Raita", "s": "Veg Sandwich, Tea", "d": "Mix Veg Curry, Dal Tadka, Roti, Rice, Kheer"},
+                "Wednesday": {"b": "Poha, Boiled Egg / Sprouts, Tea", "l": "Chole Bhature / Rice, Kadhi Pakora, Salad", "s": "Biscuits, Tea / Milk", "d": "Butter Chicken / Shahi Paneer, Naan, Rice"},
+                "Thursday": {"b": "Uttapam, Sambhar, Green Chutney", "l": "Dal Fry, Jeera Aloo, Roti, Rice, Curd", "s": "Patties, Hot Coffee", "d": "Egg Curry / Malai Kofta, Roti, Rice, Halwa"},
+                "Friday": {"b": "Puri Bhaji, Banana, Tea / Coffee", "l": "Veg Biryani, Mirchi Salan, Raita, Papad", "s": "Bread Pakora, Tea", "d": "Dal Tadka, Bhindi Masala, Roti, Pulao, Custard"},
+                "Saturday": {"b": "Methi Thepla, Pickle, Curd, Tea", "l": "Khichdi, Kadhi, Aloo Chokha, Papad", "s": "Maggi Noodles, Coffee", "d": "Palak Paneer, Phulka, Steamed Rice, Sweet"},
+                "Sunday": {"b": "Masala Dosa, Sambhar, Chutney", "l": "Special Veg Thali / Chicken Curry, Pulao, Roti", "s": "Cake, Masala Tea", "d": "Matar Paneer, Tandoori Roti, Veg Pulao, Ice Cream"},
+            }
 
         cards = []
         for d in days:

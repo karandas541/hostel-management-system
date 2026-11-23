@@ -14,17 +14,17 @@ class ProfileSubView(ft.Column):
         self.app_page = page
         self.user = user
         self.expand = True
-        self.spacing = 16
+        self.spacing = 14
 
-        self.content_container = ft.Column(scroll=ft.ScrollMode.AUTO, expand=True, spacing=18)
+        self.content_container = ft.Column(scroll=ft.ScrollMode.AUTO, expand=True, spacing=14)
 
         self.controls = [
             self._build_header(),
             ft.Container(
                 content=self.content_container,
                 expand=True,
-                padding=24,
-                border_radius=14,
+                padding=14,
+                border_radius=12,
                 bgcolor=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["surface"],
                 border=ft.Border.all(1, get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["border"]),
             ),
@@ -36,8 +36,8 @@ class ProfileSubView(ft.Column):
             controls=[
                 ft.Column(
                     controls=[
-                        ft.Text("User Profile & Security", size=22, weight=ft.FontWeight.BOLD),
-                        ft.Text("Manage your personal details, student information, and account security", size=12, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
+                        ft.Text("User Profile & Security", size=15, weight=ft.FontWeight.BOLD),
+                        ft.Text("Manage your personal details, student information, and account security", size=11, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
                     ],
                     spacing=2,
                     expand=True,
@@ -85,10 +85,10 @@ class ProfileSubView(ft.Column):
             content=ft.Row(
                 controls=[
                     ft.Container(
-                        content=ft.Text(initials, size=28, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                        width=68,
-                        height=68,
-                        border_radius=34,
+                        content=ft.Text(initials, size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                        width=46,
+                        height=46,
+                        border_radius=23,
                         bgcolor=ft.Colors.INDIGO_600,
                         alignment=ft.Alignment.CENTER,
                     ),
@@ -96,28 +96,29 @@ class ProfileSubView(ft.Column):
                         controls=[
                             ft.Row(
                                 controls=[
-                                    ft.Text(name_display, size=20, weight=ft.FontWeight.BOLD),
+                                    ft.Text(name_display, size=14, weight=ft.FontWeight.BOLD),
                                     ft.Container(
-                                        content=ft.Text(role.upper(), size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_400),
-                                        padding=ft.Padding.symmetric(horizontal=10, vertical=3),
-                                        border_radius=12,
+                                        content=ft.Text(role.upper(), size=9, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_400),
+                                        padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+                                        border_radius=8,
                                         bgcolor=colors["accent_soft"],
                                     ),
                                 ],
-                                spacing=10,
+                                spacing=8,
                             ),
-                            ft.Text(f"Username: @{self.user['username']} · Email: {self.user.get('email', 'N/A')}", size=12, color=colors["text_muted"]),
+                            ft.Text(f"Username: @{self.user['username']} · Email: {self.user.get('email', 'N/A')}", size=11, color=colors["text_muted"]),
                         ],
-                        spacing=3,
+                        spacing=2,
                         expand=True,
                     ),
                 ],
-                spacing=18,
+                spacing=12,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            padding=20,
-            border_radius=12,
+            padding=12,
+            border_radius=10,
             bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1, colors["border"]),
         )
 
         # ── 2. Student Info Card (if student) ──────────────────────────────
@@ -129,7 +130,7 @@ class ProfileSubView(ft.Column):
             student_section = ft.Container(
                 content=ft.Column(
                     controls=[
-                        ft.Text("Academic & Hostel Allocation", size=15, weight=ft.FontWeight.BOLD),
+                        ft.Text("Academic & Hostel Allocation", size=13, weight=ft.FontWeight.BOLD),
                         ft.Row(
                             controls=[
                                 self._info_box("Student ID", sid or "—", colors),
@@ -137,10 +138,10 @@ class ProfileSubView(ft.Column):
                                 self._info_box("Year", f"Year {yr or 1}", colors),
                                 self._info_box("Room & Bed", room_text, colors),
                             ],
-                            spacing=12,
+                            spacing=10,
                         ),
                     ],
-                    spacing=10,
+                    spacing=8,
                 ),
             )
 
@@ -150,59 +151,65 @@ class ProfileSubView(ft.Column):
             value=self.user.get("email") or "",
             border_radius=8,
             expand=True,
+            text_size=12,
+            dense=True,
         )
         self.phone_input = ft.TextField(
             label="Phone Number",
             value=student_info[5] if student_info and student_info[5] else "",
             border_radius=8,
             expand=True,
+            text_size=12,
+            dense=True,
         )
 
         personal_edit_card = ft.Container(
             content=ft.Column(
                 controls=[
-                    ft.Text("Contact Information", size=15, weight=ft.FontWeight.BOLD),
-                    ft.Row(controls=[self.email_input, self.phone_input], spacing=14),
+                    ft.Text("Contact Information", size=13, weight=ft.FontWeight.BOLD),
+                    ft.Row(controls=[self.email_input, self.phone_input], spacing=10),
                     ft.FilledButton(
-                        content="Save Contact Info",
+                        content=ft.Text("Save Contact Info", size=11, weight=ft.FontWeight.BOLD),
                         bgcolor=ft.Colors.INDIGO_600,
                         color=ft.Colors.WHITE,
-                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8)),
+                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=12, vertical=8)),
                         on_click=self._save_contact_info,
                     ),
                 ],
-                spacing=12,
+                spacing=10,
             ),
-            padding=20,
-            border_radius=12,
+            padding=14,
+            border_radius=10,
             bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1, colors["border"]),
         )
 
         # ── 4. Change Password Card ───────────────────────────────────────
-        self.curr_pw = ft.TextField(label="Current Password", password=True, can_reveal_password=True, border_radius=8)
-        self.new_pw = ft.TextField(label="New Password", password=True, can_reveal_password=True, border_radius=8)
-        self.conf_pw = ft.TextField(label="Confirm New Password", password=True, can_reveal_password=True, border_radius=8)
+        self.curr_pw = ft.TextField(label="Current Password", password=True, can_reveal_password=True, border_radius=8, text_size=12, dense=True)
+        self.new_pw = ft.TextField(label="New Password", password=True, can_reveal_password=True, border_radius=8, text_size=12, dense=True)
+        self.conf_pw = ft.TextField(label="Confirm New Password", password=True, can_reveal_password=True, border_radius=8, text_size=12, dense=True)
 
         password_card = ft.Container(
             content=ft.Column(
                 controls=[
-                    ft.Text("Security & Password", size=15, weight=ft.FontWeight.BOLD),
+                    ft.Text("Security & Password", size=13, weight=ft.FontWeight.BOLD),
                     self.curr_pw,
                     self.new_pw,
                     self.conf_pw,
                     ft.FilledButton(
-                        content="Update Password",
+                        content=ft.Text("Update Password", size=11, weight=ft.FontWeight.BOLD),
                         bgcolor=ft.Colors.INDIGO_600,
                         color=ft.Colors.WHITE,
-                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8)),
+                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=12, vertical=8)),
                         on_click=self._change_password,
                     ),
                 ],
-                spacing=12,
+                spacing=10,
             ),
-            padding=20,
-            border_radius=12,
+            padding=14,
+            border_radius=10,
             bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1, colors["border"]),
         )
 
         self.content_container.controls = [hero_card]
@@ -215,15 +222,16 @@ class ProfileSubView(ft.Column):
         return ft.Container(
             content=ft.Column(
                 controls=[
-                    ft.Text(label.upper(), size=9, weight=ft.FontWeight.BOLD, color=colors["text_muted"]),
-                    ft.Text(val, size=13, weight=ft.FontWeight.BOLD),
+                    ft.Text(label.upper(), size=8.5, weight=ft.FontWeight.BOLD, color=colors["text_muted"]),
+                    ft.Text(val, size=11.5, weight=ft.FontWeight.BOLD),
                 ],
                 spacing=2,
             ),
             expand=True,
-            padding=12,
-            border_radius=8,
-            bgcolor=colors["surface_alt"],
+            padding=8,
+            border_radius=6,
+            bgcolor=colors["surface"],
+            border=ft.Border.all(1, colors["border"]),
         )
 
     def _show_invalid_email_dialog(self):
@@ -231,29 +239,29 @@ class ProfileSubView(ft.Column):
             modal=True,
             title=ft.Row(
                 controls=[
-                    ft.Icon(ft.Icons.ERROR_OUTLINE_ROUNDED, color=ft.Colors.RED_500, size=24),
-                    ft.Text("Invalid Email ID", weight=ft.FontWeight.BOLD, size=16),
+                    ft.Icon(ft.Icons.ERROR_OUTLINE_ROUNDED, color=ft.Colors.RED_500, size=20),
+                    ft.Text("Invalid Email ID", weight=ft.FontWeight.BOLD, size=15),
                 ],
-                spacing=10,
+                spacing=8,
             ),
             content=ft.Container(
                 content=ft.Column(
                     controls=[
                         ft.Text(
                             "Invalid email address entered!",
-                            size=13,
+                            size=12,
                             weight=ft.FontWeight.BOLD,
                             color=ft.Colors.RED_600,
                         ),
                         ft.Text(
                             "Please enter a valid email address with '@gmail.com' format.\n(Example: user@gmail.com)\n\n'@gmail.com' format is required.",
-                            size=12,
+                            size=11,
                         ),
                     ],
-                    spacing=8,
+                    spacing=6,
                     tight=True,
                 ),
-                width=360,
+                width=340,
             ),
             actions=[
                 ft.FilledButton(
@@ -282,7 +290,6 @@ class ProfileSubView(ft.Column):
 
         conn = get_connection()
         try:
-            # Check duplicate email
             dup = conn.execute(
                 "SELECT id FROM users WHERE lower(email) = lower(?) AND id != ?",
                 (email, self.user["id"]),
@@ -352,10 +359,10 @@ class ProfileSubView(ft.Column):
     def _show_toast(self, message: str, is_err: bool = False):
         try:
             sb = ft.SnackBar(
-                content=ft.Text(message, color=ft.Colors.WHITE),
+                content=ft.Text(message, color=ft.Colors.WHITE, size=12),
                 bgcolor=ft.Colors.RED_600 if is_err else ft.Colors.GREEN_600,
                 behavior=ft.SnackBarBehavior.FLOATING,
-                shape=ft.RoundedRectangleBorder(radius=10),
+                shape=ft.RoundedRectangleBorder(radius=8),
                 duration=ft.Duration(seconds=3),
                 show_close_icon=True,
             )

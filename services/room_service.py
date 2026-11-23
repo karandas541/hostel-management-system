@@ -10,17 +10,28 @@ from services.notification_service import notify_student_record
 
 ROOM_SELECT = """
     SELECT id, room_number, floor, capacity, occupied_beds,
-           MAX(capacity - occupied_beds, 0) AS available_beds, status, room_type
+           MAX(capacity - occupied_beds, 0) AS available_beds, status, room_type,
+           COALESCE(block, 'Block A') AS block
     FROM rooms
 """
 
 
-def _validated_room(room_number, floor, capacity, room_type=None):
+def _validated_room(room_number, floor, capacity, room_type=None, block=None):
     room_number = validate_room_number(room_number)
     floor = validate_integer(floor, "Floor", minimum=0)
     capacity = validate_integer(capacity, "Capacity", minimum=1, maximum=1000)
     room_type = optional_text(room_type, "Room type", max_length=50)
-    return room_number, floor, capacity, room_type
+    block = optional_text(block, "Block", max_length=50)
+    if not block:
+        # Default corridor/block based on floor
+        f_int = int(floor)
+        if f_int <= 1:
+            block = "Block A"
+        elif f_int == 2:
+            block = "Block C"
+        else:
+            block = "Block E"
+    return room_number, floor, capacity, room_type, block
 
 
 def _sync_room_state(connection, room_id=None):
@@ -65,18 +76,18 @@ def _sync_student_room(connection, student_db_id):
     )
 
 
-def add_room(room_number, floor, capacity, actor=None, room_type=None):
+def add_room(room_number, floor, capacity, actor=None, room_type=None, block=None):
     require_role(actor, "admin")
-    room_number, floor, capacity, room_type = _validated_room(
-        room_number, floor, capacity, room_type,
+    room_number, floor, capacity, room_type, block = _validated_room(
+        room_number, floor, capacity, room_type, block,
     )
     connection = get_connection()
     try:
         connection.execute(
             """INSERT INTO rooms
-               (room_number, floor, room_type, capacity, occupied_beds, status)
-               VALUES (?, ?, ?, ?, 0, 'Available')""",
-            (room_number, floor, room_type, capacity),
+               (room_number, floor, room_type, capacity, occupied_beds, status, block)
+               VALUES (?, ?, ?, ?, 0, 'Available', ?)""",
+            (room_number, floor, room_type, capacity, block),
         )
         connection.commit()
         return True, "Room added successfully."
@@ -92,10 +103,10 @@ def add_room(room_number, floor, capacity, actor=None, room_type=None):
         connection.close()
 
 
-def update_room(current_room_number, room_number, floor, capacity, room_type=None, actor=None):
+def update_room(current_room_number, room_number, floor, capacity, room_type=None, actor=None, block=None):
     require_role(actor, "admin")
-    room_number, floor, capacity, room_type = _validated_room(
-        room_number, floor, capacity, room_type,
+    room_number, floor, capacity, room_type, block = _validated_room(
+        room_number, floor, capacity, room_type, block,
     )
     connection = get_connection()
     try:
@@ -112,8 +123,8 @@ def update_room(current_room_number, room_number, floor, capacity, room_type=Non
             connection.rollback()
             return False, f"Capacity cannot be below the {occupied} currently allocated bed(s)."
         connection.execute(
-            "UPDATE rooms SET room_number = ?, floor = ?, room_type = ?, capacity = ? WHERE id = ?",
-            (room_number, floor, room_type, capacity, room_id),
+            "UPDATE rooms SET room_number = ?, floor = ?, room_type = ?, capacity = ?, block = ? WHERE id = ?",
+            (room_number, floor, room_type, capacity, block, room_id),
         )
         if current_room_number != room_number:
             connection.execute(
@@ -141,7 +152,19 @@ def get_all_rooms(actor=None):
     try:
         _sync_room_state(connection)
         connection.commit()
-        return connection.execute(ROOM_SELECT + " ORDER BY floor, room_number COLLATE NOCASE").fetchall()
+        rows = connection.execute(ROOM_SELECT).fetchall()
+        import re
+        def _sort_key(r):
+            parts = re.split(r'(\d+)', str(r[1] or ""))
+            parsed = []
+            for p in parts:
+                if p.isdigit():
+                    parsed.append((0, int(p)))
+                elif p:
+                    parsed.append((1, p.lower()))
+            return parsed
+        rows.sort(key=_sort_key)
+        return rows
     finally:
         connection.close()
 
@@ -186,7 +209,7 @@ def delete_room(room_number, actor=None):
         connection.close()
 
 
-def allocate_room(student_id, room_number, actor=None):
+def allocate_room(student_id, room_number, actor=None, bed_number=None):
     require_role(actor, "admin")
     try:
         student_id = validate_student_id(student_id)
@@ -227,14 +250,33 @@ def allocate_room(student_id, room_number, actor=None):
             _sync_room_state(connection, room_id)
             connection.commit()
             return False, "Room is full; no beds are available."
-        bed_number = next((number for number in range(1, capacity + 1) if number not in occupied_beds), None)
-        if bed_number is None:
+
+        if bed_number is not None:
+            try:
+                target_bed = int(bed_number)
+            except (ValueError, TypeError):
+                target_bed = None
+        else:
+            target_bed = None
+
+        if target_bed is not None:
+            if target_bed < 1 or target_bed > capacity:
+                connection.rollback()
+                return False, f"Invalid bed number. Room {room_number} has beds 1 to {capacity}."
+            if target_bed in occupied_beds:
+                connection.rollback()
+                return False, f"Bed #{target_bed} is already occupied in Room {room_number}."
+            assigned_bed = target_bed
+        else:
+            assigned_bed = next((number for number in range(1, capacity + 1) if number not in occupied_beds), None)
+
+        if assigned_bed is None:
             _sync_room_state(connection, room_id)
             connection.commit()
             return False, "No available bed could be found in this room."
         connection.execute(
             "INSERT INTO room_allocations (student_id, room_id, bed_number) VALUES (?, ?, ?)",
-            (student_db_id, room_id, bed_number),
+            (student_db_id, room_id, assigned_bed),
         )
         _sync_room_state(connection, room_id)
         _sync_student_room(connection, student_db_id)
@@ -243,12 +285,12 @@ def allocate_room(student_id, room_number, actor=None):
             notify_student_record(
                 student_db_id,
                 "Room allocated",
-                f"Room {room_number}, bed {bed_number}, has been allocated to you.",
+                f"Room {room_number}, bed {assigned_bed}, has been allocated to you.",
                 actor=actor,
             )
         except Exception:
             pass
-        return True, f"Room allocated successfully. Bed number: {bed_number}."
+        return True, f"Room allocated successfully. Bed number: {assigned_bed}."
     except sqlite3.Error:
         connection.rollback()
         return False, "A database error prevented the room allocation. No changes were saved."
@@ -256,7 +298,7 @@ def allocate_room(student_id, room_number, actor=None):
         connection.close()
 
 
-def get_allocations(actor=None):
+def get_allocations(actor=None, include_roommates=False):
     verified = require_role(actor, "admin", "student")
     connection = get_connection()
     try:
@@ -270,9 +312,33 @@ def get_allocations(actor=None):
         params = ()
         if verified["role"] == "student":
             own_id, _ = resolve_student(verified)
-            query += " AND room_allocations.student_id = ?"
-            params = (own_id,)
-        return connection.execute(query + " ORDER BY room_allocations.id DESC", params).fetchall()
+            if include_roommates:
+                query += """ AND room_allocations.room_id IN (
+                    SELECT room_id FROM room_allocations WHERE student_id = ? AND vacated_at IS NULL
+                )"""
+                params = (own_id,)
+            else:
+                query += " AND room_allocations.student_id = ?"
+                params = (own_id,)
+        return connection.execute(query + " ORDER BY rooms.room_number ASC, room_allocations.bed_number ASC", params).fetchall()
+    finally:
+        connection.close()
+
+
+def get_room_occupants(room_number, actor=None):
+    """Return all active student occupants for a specific room."""
+    require_role(actor, "admin", "student")
+    connection = get_connection()
+    try:
+        query = """SELECT students.student_id, students.name, room_allocations.bed_number,
+                          room_allocations.allocated_at, students.phone, students.course,
+                          students.branch, students.year, rooms.floor, rooms.capacity
+                   FROM room_allocations
+                   JOIN students ON room_allocations.student_id = students.id
+                   JOIN rooms ON room_allocations.room_id = rooms.id
+                   WHERE rooms.room_number = ? AND room_allocations.vacated_at IS NULL
+                   ORDER BY room_allocations.bed_number ASC"""
+        return connection.execute(query, (str(room_number),)).fetchall()
     finally:
         connection.close()
 

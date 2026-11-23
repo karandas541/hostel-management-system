@@ -11,7 +11,7 @@ from utils.validators import (
 
 
 STUDENT_COLUMNS = (
-    "student_id", "name", "parent_name", "gender", "date_of_birth", "phone",
+    "student_id", "name", "parent_name", "parent_phone", "gender", "date_of_birth", "phone",
     "email", "address", "course", "branch", "year", "admission_date",
     "room_number", "bed_number", "status",
 )
@@ -28,6 +28,8 @@ def _clean_student_data(data):
     values["name"] = required_text(values["name"], "Student name", max_length=100)
     values["email"] = validate_email(values["email"])
     values["phone"] = validate_phone(values["phone"])
+    if values.get("parent_phone"):
+        values["parent_phone"] = validate_phone(values["parent_phone"], label="Parent phone number")
     values["date_of_birth"] = validate_iso_date(values["date_of_birth"], "Date of birth")
     values["admission_date"] = validate_iso_date(values["admission_date"], "Admission date")
     values["year"] = (
@@ -44,7 +46,7 @@ def _clean_student_data(data):
         ("parent_name", "Parent name", 100), ("gender", "Gender", 30),
         ("address", "Address", 500), ("course", "Course", 100),
         ("branch", "Branch", 100), ("room_number", "Room number", 50),
-        ("status", "Status", 30),
+        ("status", "Status", 30), ("parent_phone", "Parent phone", 50),
     ):
         values[field] = optional_text(values[field], label, max_length=limit)
 
@@ -61,17 +63,18 @@ def _student_record(row):
 
 def add_student(
     student_id, name, email=None, phone=None, course=None, year=None,
-    gender=None, actor=None, *, parent_name=None, date_of_birth=None,
-    address=None, branch=None, admission_date=None, room_number=None,
-    bed_number=None, status="Active",
+    gender=None, actor=None, *, parent_name=None, parent_phone=None,
+    date_of_birth=None, address=None, branch=None, admission_date=None,
+    room_number=None, bed_number=None, status="Active",
 ):
     require_role(actor, "admin")
     data = _clean_student_data({
         "student_id": student_id, "name": name, "email": email,
         "phone": phone, "course": course, "year": year, "gender": gender,
-        "parent_name": parent_name, "date_of_birth": date_of_birth,
-        "address": address, "branch": branch, "admission_date": admission_date,
-        "room_number": room_number, "bed_number": bed_number, "status": status,
+        "parent_name": parent_name, "parent_phone": parent_phone,
+        "date_of_birth": date_of_birth, "address": address, "branch": branch,
+        "admission_date": admission_date, "room_number": room_number,
+        "bed_number": bed_number, "status": status,
     })
     connection = get_connection()
     try:
@@ -202,18 +205,18 @@ def update_student_contact(student_id, phone, email=None, actor=None):
 
 
 def get_all_students(actor=None):
-    require_role(actor, "admin")
+    require_role(actor, "admin", "accountant")
     connection = get_connection()
     try:
         columns = ", ".join(("id",) + STUDENT_COLUMNS + ("created_at",))
-        cursor = connection.execute(f"SELECT {columns} FROM students ORDER BY name COLLATE NOCASE, id DESC")
+        cursor = connection.execute(f"SELECT {columns} FROM students ORDER BY student_id ASC, id ASC")
         return [_student_record(row) for row in cursor.fetchall()]
     finally:
         connection.close()
 
 
 def get_student(student_id, actor=None):
-    verified = require_role(actor, "admin", "student")
+    verified = require_role(actor, "admin", "student", "accountant")
     if verified["role"] == "student":
         resolve_student_target(verified, student_id)
     connection = get_connection()
@@ -530,16 +533,15 @@ def get_student_dashboard_data(actor=None, target_student_id=None):
             for a in recent_att_rows
         ]
 
-        # 5. Complaints information
+        # 5. Complaints information (community visibility for transparency)
         complaint_rows = cursor.execute(
             """
-            SELECT id, category, description, priority, status, created_at, resolved_at, resolution_remarks
+            SELECT complaints.id, complaints.category, complaints.description, complaints.priority, complaints.status, complaints.created_at, complaints.resolved_at, complaints.resolution_remarks, students.name, students.student_id
             FROM complaints
-            WHERE student_id = ?
-            ORDER BY id DESC
-            LIMIT 5
-            """,
-            (student_db_id,),
+            JOIN students ON students.id = complaints.student_id
+            ORDER BY complaints.id DESC
+            LIMIT 10
+            """
         ).fetchall()
 
         total_comp = cursor.execute("SELECT COUNT(*) FROM complaints WHERE student_id = ?", (student_db_id,)).fetchone()[0]
@@ -556,6 +558,8 @@ def get_student_dashboard_data(actor=None, target_student_id=None):
                 "created_at": c[5],
                 "resolved_at": c[6],
                 "remarks": c[7] or "—",
+                "student_name": c[8] if len(c) > 8 else "",
+                "student_id": c[9] if len(c) > 9 else "",
             }
             for c in complaint_rows
         ]

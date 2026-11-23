@@ -7,8 +7,8 @@ from utils.authorization import require_role, resolve_student
 
 def get_dashboard_statistics(actor=None):
     """Return global admin metrics or data limited to the logged-in student."""
-    verified = require_role(actor, "admin", "student")
-    is_admin = verified["role"] == "admin"
+    verified = require_role(actor, "admin", "student", "owner", "accountant")
+    is_admin = verified["role"] in ("admin", "owner", "accountant")
 
     student_db_id = None
     if not is_admin:

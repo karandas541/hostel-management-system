@@ -8,11 +8,21 @@ from services.student_service import get_all_students
 from services.fee_service import get_all_fees
 from services.complaint_service import get_all_complaints
 from services.attendance_service import get_all_attendance
+from analytics.dashboard_analytics import get_dashboard_statistics
+from database import get_connection
 from flet_views.theme import get_colors
 
 
-def prompt_save_file(default_filename: str) -> str | None:
-    """Prompt user to choose exact file destination using native Windows Save As dialog."""
+def prompt_save_file(default_filename: str, defaultextension: str = ".csv", filetypes: list = None, page: ft.Page = None) -> str | None:
+    """Prompt user to choose exact file destination using native Windows Save As dialog, or downloads folder in web."""
+    if page and getattr(page, "web", False):
+        import os
+        downloads_dir = os.path.abspath("assets/downloads")
+        os.makedirs(downloads_dir, exist_ok=True)
+        return os.path.join(downloads_dir, default_filename)
+
+    if filetypes is None:
+        filetypes = [("CSV Spreadsheet (*.csv)", "*.csv"), ("All Files (*.*)", "*.*")]
     try:
         import tkinter as tk
         from tkinter import filedialog
@@ -23,8 +33,8 @@ def prompt_save_file(default_filename: str) -> str | None:
             parent=root,
             title="Save Export File As",
             initialfile=default_filename,
-            defaultextension=".csv",
-            filetypes=[("CSV Spreadsheet (*.csv)", "*.csv"), ("All Files (*.*)", "*.*")],
+            defaultextension=defaultextension,
+            filetypes=filetypes,
         )
         root.destroy()
         return file_path if file_path else None
@@ -50,8 +60,8 @@ class ReportsSubView(ft.Column):
             ft.Container(
                 content=self._build_content(),
                 expand=True,
-                padding=24,
-                border_radius=14,
+                padding=14,
+                border_radius=12,
                 bgcolor=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["surface"],
                 border=ft.Border.all(1, get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["border"]),
             ),
@@ -62,8 +72,8 @@ class ReportsSubView(ft.Column):
             controls=[
                 ft.Column(
                     controls=[
-                        ft.Text("Executive Reports & Data Export", size=22, weight=ft.FontWeight.BOLD),
-                        ft.Text("Download official CSV data sheets and audit records for institutional compliance", size=12, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
+                        ft.Text("Executive Reports & Visual Analytics", size=15, weight=ft.FontWeight.BOLD),
+                        ft.Text("Visual operational charts, institutional compliance data, and official CSV sheets", size=11, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
                     ],
                     spacing=2,
                     expand=True,
@@ -74,6 +84,10 @@ class ReportsSubView(ft.Column):
     def _build_content(self) -> ft.Control:
         colors = get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)
 
+        # ── 1. Interactive Visual Analytics Section ───────────────────────────
+        visual_charts = self._build_visual_charts(colors)
+
+        # ── 2. Data Compliance & CSV Exports Section ─────────────────────────
         cards = [
             ("Students Roster", "Full list of active and inactive students, course, branch, and bed allocations.", "students_export.csv", self._export_students, ft.Icons.PEOPLE_ALT_ROUNDED, ft.Colors.INDIGO_500),
             ("Fee Invoices & Dues", "Financial statements, collected fees, outstanding balances, and payment modes.", "fees_export.csv", self._export_fees, ft.Icons.PAYMENTS_ROUNDED, ft.Colors.GREEN_500),
@@ -88,46 +102,234 @@ class ReportsSubView(ft.Column):
                     content=ft.Row(
                         controls=[
                             ft.Container(
-                                content=ft.Icon(icon, size=24, color=accent),
-                                width=48,
-                                height=48,
-                                border_radius=12,
+                                content=ft.Icon(icon, size=18, color=accent),
+                                width=34,
+                                height=34,
+                                border_radius=8,
                                 bgcolor=ft.Colors.with_opacity(0.12, accent),
                                 alignment=ft.Alignment.CENTER,
                             ),
                             ft.Column(
                                 controls=[
-                                    ft.Text(title, size=14, weight=ft.FontWeight.BOLD),
-                                    ft.Text(desc, size=11, color=colors["text_muted"]),
-                                    ft.Text(f"File: {filename}", size=10, weight=ft.FontWeight.BOLD, color=accent),
+                                    ft.Text(title, size=12, weight=ft.FontWeight.BOLD),
+                                    ft.Text(desc, size=10.5, color=colors["text_muted"]),
+                                    ft.Text(f"File: {filename}", size=9.5, weight=ft.FontWeight.BOLD, color=accent),
                                 ],
-                                spacing=2,
+                                spacing=1,
                                 expand=True,
                             ),
                             ft.FilledButton(
-                                content=ft.Row([ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, size=16), ft.Text("Export CSV", size=12)], spacing=6),
+                                content=ft.Row([ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, size=13), ft.Text("Export CSV", size=11)], spacing=4, tight=True),
                                 style=ft.ButtonStyle(
                                     bgcolor=accent,
                                     color=ft.Colors.WHITE,
-                                    shape=ft.RoundedRectangleBorder(radius=8),
+                                    shape=ft.RoundedRectangleBorder(radius=6),
+                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                                 ),
                                 on_click=lambda e, fn=export_fn: fn(),
                             ),
                         ],
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        spacing=16,
+                        spacing=12,
                     ),
-                    padding=18,
-                    border_radius=12,
+                    padding=10,
+                    border_radius=8,
                     bgcolor=colors["surface_alt"],
                 )
             )
 
+        export_section = ft.Column(
+            controls=[
+                ft.Row(
+                    controls=[
+                        ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, size=18, color=colors["accent"]),
+                        ft.Text("Official Compliance Sheets & Data Exports", size=15, weight=ft.FontWeight.BOLD),
+                    ],
+                    spacing=8,
+                ),
+                ft.Column(controls=card_widgets, spacing=12),
+            ],
+            spacing=10,
+        )
+
         return ft.Column(
-            controls=card_widgets,
+            controls=[
+                visual_charts,
+                ft.Container(height=10),
+                export_section,
+                ft.Container(height=20),
+            ],
             spacing=14,
             scroll=ft.ScrollMode.AUTO,
+        )
+
+    def _build_visual_charts(self, colors: dict) -> ft.Control:
+        # Load comprehensive metrics
+        try:
+            stats = get_dashboard_statistics(actor=self.user)
+        except Exception:
+            stats = {}
+
+        conn = get_connection()
+        try:
+            # Feedback & Satisfaction stats
+            fb_row = conn.execute("SELECT avg(overall_experience), count(*) FROM feedback").fetchone()
+            avg_sat = float(fb_row[0]) if fb_row and fb_row[0] is not None else float(stats.get("average_satisfaction") or 4.5)
+            fb_count = int(fb_row[1]) if fb_row and fb_row[1] is not None else 0
+        except Exception:
+            avg_sat = float(stats.get("average_satisfaction") or 4.5)
+            fb_count = 0
+        finally:
+            conn.close()
+
+        # 1. Fee collection metrics
+        tot_fee = stats.get("total_fees_amount") or 1.0
+        coll_fee = stats.get("collected_fees") or 0.0
+        pend_fee = stats.get("pending_fees") or 0.0
+        fee_ratio = min(1.0, max(0.0, coll_fee / tot_fee))
+
+        card_fees = self._build_metric_gauge_card(
+            title="Revenue & Fee Realization",
+            icon=ft.Icons.PAYMENTS_ROUNDED,
+            accent=ft.Colors.GREEN_600,
+            ratio=fee_ratio,
+            main_text=f"₹{coll_fee:,.0f} of ₹{tot_fee:,.0f}",
+            sub_left=f"Collected: ₹{coll_fee:,.0f}",
+            sub_right=f"Pending: ₹{pend_fee:,.0f}",
+            colors=colors,
+        )
+
+        # 2. Bed Occupancy metrics
+        tot_beds = stats.get("total_beds") or 1
+        occ_beds = stats.get("occupied_beds") or 0
+        avail_beds = stats.get("available_beds") or 0
+        occ_ratio = min(1.0, max(0.0, occ_beds / tot_beds))
+
+        card_occupancy = self._build_metric_gauge_card(
+            title="Hostel Bed Occupancy",
+            icon=ft.Icons.HOTEL_ROUNDED,
+            accent=ft.Colors.INDIGO_500,
+            ratio=occ_ratio,
+            main_text=f"{occ_beds} occupied of {tot_beds} beds",
+            sub_left=f"Occupied: {occ_beds} beds",
+            sub_right=f"Available: {avail_beds} beds",
+            colors=colors,
+        )
+
+        # 3. Complaints Resolution metrics
+        tot_comp = stats.get("total_complaints") or 1
+        res_comp = stats.get("resolved_complaints") or 0
+        pend_comp = stats.get("pending_complaints") or 0
+        comp_ratio = min(1.0, max(0.0, res_comp / tot_comp))
+
+        card_complaints = self._build_metric_gauge_card(
+            title="Grievance Resolution Health",
+            icon=ft.Icons.REPORT_PROBLEM_ROUNDED,
+            accent=ft.Colors.AMBER_500,
+            ratio=comp_ratio,
+            main_text=f"{res_comp} resolved of {tot_comp} tickets",
+            sub_left=f"Resolved: {res_comp}",
+            sub_right=f"Open: {pend_comp}",
+            colors=colors,
+        )
+
+        # 4. User Satisfaction & Quality Index metrics
+        sat_ratio = min(1.0, max(0.0, avg_sat / 5.0))
+        card_satisfaction = self._build_metric_gauge_card(
+            title="Resident Satisfaction & CSAT",
+            icon=ft.Icons.STAR_ROUNDED,
+            accent=ft.Colors.PURPLE_500,
+            ratio=sat_ratio,
+            main_text=f"{avg_sat:.1f} of 5.0 Stars ({int(sat_ratio * 100)}%)",
+            sub_left=f"Average: {avg_sat:.1f} ★ ({fb_count} reviews)",
+            sub_right="Quality Benchmark: 4.0+",
+            colors=colors,
+        )
+
+        return ft.Column(
+            controls=[
+                ft.Row(
+                    controls=[
+                        ft.Icon(ft.Icons.INSIGHTS_ROUNDED, size=18, color=colors["accent"]),
+                        ft.Text("Visual Performance Metrics & Real-time Gauges", size=15, weight=ft.FontWeight.BOLD),
+                    ],
+                    spacing=8,
+                ),
+                ft.Row(controls=[card_fees, card_occupancy], spacing=14),
+                ft.Row(controls=[card_complaints, card_satisfaction], spacing=14),
+            ],
+            spacing=10,
+        )
+
+    def _build_metric_gauge_card(
+        self,
+        title: str,
+        icon: str,
+        accent: str,
+        ratio: float,
+        main_text: str,
+        sub_left: str,
+        sub_right: str,
+        colors: dict,
+    ) -> ft.Control:
+        percentage = int(ratio * 100)
+
+        ring = ft.ProgressRing(
+            value=ratio,
+            stroke_width=4,
+            color=accent,
+            bgcolor=colors["border"],
+            width=36,
+            height=36,
+        )
+        donut_stack = ft.Stack(
+            controls=[
+                ring,
+                ft.Container(
+                    content=ft.Text(f"{percentage}%", size=9.5, weight=ft.FontWeight.BOLD),
+                    width=36,
+                    height=36,
+                    alignment=ft.Alignment.CENTER,
+                ),
+            ],
+        )
+
+        return ft.Container(
+            content=ft.Column(
+                controls=[
+                    ft.Row(
+                        controls=[
+                            ft.Row(
+                                controls=[
+                                    ft.Icon(icon, size=15, color=accent),
+                                    ft.Text(title, size=11.5, weight=ft.FontWeight.BOLD),
+                                ],
+                                spacing=6,
+                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            ),
+                            donut_stack,
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ft.Text(main_text, size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.ProgressBar(value=ratio, color=accent, bgcolor=colors["border"], height=4, border_radius=2),
+                    ft.Row(
+                        controls=[
+                            ft.Text(sub_left, size=10, color=colors["text_muted"], weight=ft.FontWeight.W_500),
+                            ft.Text(sub_right, size=10, color=colors["text_muted"], weight=ft.FontWeight.W_500),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                ],
+                spacing=6,
+            ),
+            expand=True,
+            padding=11,
+            border_radius=10,
+            bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1, colors["border"]),
         )
 
     def _show_export_dialog(self, filename: str, path: Path, record_count: int):
@@ -184,7 +386,10 @@ class ReportsSubView(ft.Column):
                 spacing=4,
             ),
             actions=[
-                ft.OutlinedButton(
+                ft.FilledButton(
+                    content=ft.Row([ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, size=16), ft.Text("Download CSV", size=12)], spacing=6),
+                    on_click=lambda _: self.app_page.launch_url(f"/downloads/{path.name}"),
+                ) if getattr(self.app_page, "web", False) else ft.OutlinedButton(
                     content=ft.Row([ft.Icon(ft.Icons.FOLDER_OPEN_ROUNDED, size=16), ft.Text("Open Folder", size=12)], spacing=6),
                     on_click=open_folder,
                 ),
@@ -201,7 +406,7 @@ class ReportsSubView(ft.Column):
 
     def _export_students(self):
         try:
-            path_str = prompt_save_file("students_export.csv")
+            path_str = prompt_save_file("students_export.csv", page=self.app_page)
             if not path_str:
                 return  # User clicked Cancel
 
@@ -239,7 +444,7 @@ class ReportsSubView(ft.Column):
 
     def _export_fees(self):
         try:
-            path_str = prompt_save_file("fees_export.csv")
+            path_str = prompt_save_file("fees_export.csv", page=self.app_page)
             if not path_str:
                 return  # User clicked Cancel
 
@@ -259,7 +464,7 @@ class ReportsSubView(ft.Column):
 
     def _export_complaints(self):
         try:
-            path_str = prompt_save_file("complaints_export.csv")
+            path_str = prompt_save_file("complaints_export.csv", page=self.app_page)
             if not path_str:
                 return  # User clicked Cancel
 
@@ -280,7 +485,7 @@ class ReportsSubView(ft.Column):
 
     def _export_attendance(self):
         try:
-            path_str = prompt_save_file("attendance_export.csv")
+            path_str = prompt_save_file("attendance_export.csv", page=self.app_page)
             if not path_str:
                 return  # User clicked Cancel
 

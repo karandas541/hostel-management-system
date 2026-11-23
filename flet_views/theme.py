@@ -110,3 +110,78 @@ def attach_date_picker(textfield: ft.TextField, page: ft.Page, first_date=None, 
         tooltip="Select date from calendar",
         on_click=open_picker,
     )
+
+
+def build_responsive_table(
+    columns: list[dict],
+    rows: list[list],
+    colors: dict,
+    empty_message: str = "No records found.",
+    min_width: int = 760,
+) -> ft.Control:
+    """Builds a full-width responsive table where columns expand proportionally, with horizontal scroll protection."""
+    header_cells = []
+    for col in columns:
+        title = col.get("title", "")
+        weight = col.get("weight", 1)
+        align = col.get("alignment", ft.Alignment.CENTER_LEFT)
+        header_cells.append(
+            ft.Container(
+                content=ft.Text(title, size=8.5, weight=ft.FontWeight.BOLD, color=colors["text_muted"], no_wrap=True),
+                expand=weight,
+                alignment=align,
+                padding=ft.Padding.symmetric(horizontal=4),
+            )
+        )
+
+    header_row = ft.Container(
+        content=ft.Row(controls=header_cells, spacing=0),
+        bgcolor=colors["surface_alt"],
+        border_radius=6,
+        padding=ft.Padding.symmetric(horizontal=4, vertical=6),
+    )
+
+    if not rows:
+        return ft.Column(
+            controls=[
+                header_row,
+                ft.Container(
+                    content=ft.Text(empty_message, size=11, color=colors["text_muted"]),
+                    alignment=ft.Alignment.CENTER,
+                    padding=20,
+                ),
+            ],
+            spacing=0,
+            expand=True,
+        )
+
+    row_controls = []
+    for row in rows:
+        cells = []
+        for c_idx, cell in enumerate(row):
+            col = columns[c_idx] if c_idx < len(columns) else {"weight": 1, "alignment": ft.Alignment.CENTER_LEFT}
+            weight = col.get("weight", 1)
+            align = col.get("alignment", ft.Alignment.CENTER_LEFT)
+            cells.append(
+                ft.Container(
+                    content=cell if isinstance(cell, ft.Control) else ft.Text(str(cell or "—"), size=9.5, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                    expand=weight,
+                    alignment=align,
+                    padding=ft.Padding.symmetric(horizontal=4),
+                )
+            )
+        row_container = ft.Container(
+            content=ft.Row(controls=cells, spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=ft.Padding.symmetric(horizontal=4, vertical=5),
+            border=ft.Border(bottom=ft.BorderSide(1, colors["border"])),
+        )
+        row_controls.append(row_container)
+
+    return ft.Column(
+        controls=[
+            header_row,
+            ft.Column(controls=row_controls, spacing=0, scroll=ft.ScrollMode.AUTO, expand=True),
+        ],
+        spacing=0,
+        expand=True,
+    )

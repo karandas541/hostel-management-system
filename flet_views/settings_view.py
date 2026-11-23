@@ -25,8 +25,8 @@ class SettingsSubView(ft.Column):
             ft.Container(
                 content=self.content_container,
                 expand=True,
-                padding=24,
-                border_radius=14,
+                padding=14,
+                border_radius=12,
                 bgcolor=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["surface"],
                 border=ft.Border.all(1, get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["border"]),
             ),
@@ -39,15 +39,16 @@ class SettingsSubView(ft.Column):
         logout_button = ft.OutlinedButton(
             content=ft.Row(
                 controls=[
-                    ft.Icon(ft.Icons.LOGOUT_ROUNDED, size=16, color=ft.Colors.RED_500),
-                    ft.Text("Logout", size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.RED_500),
+                    ft.Icon(ft.Icons.LOGOUT_ROUNDED, size=13, color=ft.Colors.RED_500),
+                    ft.Text("Logout", size=11, weight=ft.FontWeight.BOLD, color=ft.Colors.RED_500),
                 ],
-                spacing=6,
+                spacing=4,
+                tight=True,
             ),
             style=ft.ButtonStyle(
                 side=ft.BorderSide(1, ft.Colors.RED_400),
-                shape=ft.RoundedRectangleBorder(radius=8),
-                padding=ft.Padding.symmetric(horizontal=16, vertical=10),
+                shape=ft.RoundedRectangleBorder(radius=6),
+                padding=ft.Padding.symmetric(horizontal=10, vertical=6),
             ),
             tooltip="Sign out of your account",
             on_click=lambda _: self._confirm_logout(),
@@ -57,10 +58,10 @@ class SettingsSubView(ft.Column):
             controls=[
                 ft.Column(
                     controls=[
-                        ft.Text("Account Settings & Profile", size=22, weight=ft.FontWeight.BOLD),
+                        ft.Text("Account Settings & Profile", size=15, weight=ft.FontWeight.BOLD),
                         ft.Text(
                             "Manage your personal details, credentials, and system preferences",
-                            size=12,
+                            size=11,
                             color=colors["text_muted"],
                         ),
                     ],
@@ -135,14 +136,17 @@ class SettingsSubView(ft.Column):
         student_info = None
         conn = get_connection()
         try:
+            user_cols = {col[1] for col in conn.execute("PRAGMA table_info(users)").fetchall()}
+            addr_expr = "COALESCE(address, '')" if "address" in user_cols else "''"
             curr_user = conn.execute(
-                "SELECT username, email, full_name, phone FROM users WHERE id = ?", (self.user["id"],)
+                f"SELECT username, email, full_name, phone, {addr_expr} FROM users WHERE id = ?", (self.user["id"],)
             ).fetchone()
             if curr_user:
                 self.user["username"] = curr_user[0] or self.user.get("username", "")
                 self.user["email"] = curr_user[1] or self.user.get("email", "")
                 self.user["full_name"] = curr_user[2] or self.user.get("full_name", "")
                 self.user["phone"] = curr_user[3] or self.user.get("phone", "")
+                self.user["address"] = curr_user[4] or self.user.get("address", "")
 
             if role == "student":
                 student_info = conn.execute(
@@ -244,14 +248,14 @@ class SettingsSubView(ft.Column):
             )
 
         # ── 3. Edit Personal & Contact Information ─────────────────────────
-        card_title = "Admin Profile & Display Name" if role == "admin" else "Student Personal & Contact Details"
-        btn_label = "Save Profile & Name" if role == "admin" else "Save Personal Details"
+        card_title = "Owner Profile & Display Name" if role == "owner" else ("Admin Profile & Display Name" if role == "admin" else "Student Personal & Contact Details")
+        btn_label = "Save Profile & Name" if role in ("admin", "owner") else "Save Personal Details"
 
         self.name_input = ft.TextField(
-            label="Admin Full Name" if role == "admin" else "Student Full Name",
+            label="Owner Full Name" if role == "owner" else ("Admin Full Name" if role == "admin" else "Student Full Name"),
             value=self.user.get("full_name") or (student_info[1] if student_info and student_info[1] else ""),
-            hint_text="e.g. Karan Das",
-            prefix_icon=ft.Icons.BADGE_ROUNDED if role == "admin" else ft.Icons.PERSON_ROUNDED,
+            hint_text="e.g. Rajesh Sharma" if role == "owner" else "e.g. Karan Das",
+            prefix_icon=ft.Icons.BADGE_ROUNDED if role in ("admin", "owner") else ft.Icons.PERSON_ROUNDED,
             border_radius=8,
             expand=True,
         )
@@ -340,6 +344,18 @@ class SettingsSubView(ft.Column):
                 ft.Row(controls=[self.parent_input], spacing=14),
                 ft.Row(controls=[self.address_input], spacing=14),
             ])
+        else:
+            self.address_input = ft.TextField(
+                label="Residential Address",
+                value=self.user.get("address") or "",
+                hint_text="e.g. Flat 402, Shivalik Residency, Dehradun",
+                prefix_icon=ft.Icons.HOME_ROUNDED,
+                border_radius=8,
+                multiline=True,
+                min_lines=2,
+                max_lines=3,
+            )
+            edit_controls.append(ft.Row(controls=[self.address_input], spacing=14))
 
         edit_controls.append(
             ft.FilledButton(
@@ -400,35 +416,35 @@ class SettingsSubView(ft.Column):
             bgcolor=colors["surface_alt"],
         )
 
-        if role == "admin":
+        if role in ("admin", "owner"):
             password_card.expand = True
-            self.curr_user_display = ft.TextField(
+            self.curr_user_input = ft.TextField(
                 label="Current Login Username",
-                value=self.user.get("username", "admin"),
-                read_only=True,
+                hint_text="Enter current username",
                 border_radius=8,
                 prefix_icon=ft.Icons.PERSON_ROUNDED,
             )
             self.new_user_input = ft.TextField(
                 label="New Login Username",
-                hint_text="e.g. admin_main (3-50 chars)",
+                hint_text="e.g. user_main (3-50 chars)",
                 border_radius=8,
                 prefix_icon=ft.Icons.BADGE_ROUNDED,
             )
             self.admin_user_pw = ft.TextField(
-                label="Admin Password (to verify)",
-                hint_text="Enter current admin password",
-                helper="Enter current admin password to verify identity",
+                label="Account Password (to verify)",
+                hint_text="Enter current password to verify identity",
+                helper="Enter current password to verify identity",
                 password=True,
                 can_reveal_password=True,
                 border_radius=8,
                 prefix_icon=ft.Icons.LOCK_ROUNDED,
             )
+            card_title = "Owner Login Username" if role == "owner" else "Admin Login Username"
             username_card = ft.Container(
                 content=ft.Column(
                     controls=[
-                        ft.Text("Admin Login Username", size=15, weight=ft.FontWeight.BOLD),
-                        self.curr_user_display,
+                        ft.Text(card_title, size=15, weight=ft.FontWeight.BOLD),
+                        self.curr_user_input,
                         self.new_user_input,
                         self.admin_user_pw,
                         ft.FilledButton(
@@ -494,11 +510,24 @@ class SettingsSubView(ft.Column):
         self.app_page.update()
 
     def _change_admin_username(self, _):
+        curr_uname = (self.curr_user_input.value or "").strip()
         new_uname = (self.new_user_input.value or "").strip()
         pw = (self.admin_user_pw.value or "").strip()
 
+        if not curr_uname:
+            self._show_toast("Please enter your current username.", is_err=True)
+            return
+
+        if curr_uname.lower() != (self.user.get("username") or "").lower():
+            self._show_toast("Current username does not match your active login.", is_err=True)
+            return
+
         if not new_uname:
             self._show_toast("Please enter a new username.", is_err=True)
+            return
+
+        if curr_uname.lower() == new_uname.lower():
+            self._show_toast("New username must be different from current username.", is_err=True)
             return
 
         from utils.validators import validate_username
@@ -509,14 +538,14 @@ class SettingsSubView(ft.Column):
             return
 
         if not pw:
-            self._show_toast("Please enter your current admin password to confirm.", is_err=True)
+            self._show_toast("Please enter your current password to confirm.", is_err=True)
             return
 
         conn = get_connection()
         try:
             curr_row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (self.user["id"],)).fetchone()
             if not curr_row or not verify_password(pw, curr_row[0]):
-                self._show_toast("Incorrect admin password.", is_err=True)
+                self._show_toast("Incorrect password.", is_err=True)
                 return
 
             # Check if username already exists
@@ -532,6 +561,7 @@ class SettingsSubView(ft.Column):
             conn.commit()
 
             self.user["username"] = new_uname
+            self.curr_user_input.value = ""
             self.new_user_input.value = ""
             self.admin_user_pw.value = ""
 
@@ -595,14 +625,22 @@ class SettingsSubView(ft.Column):
                 self._show_toast("This email is already in use by another account.", is_err=True)
                 return
 
-            conn.execute(
-                "UPDATE users SET full_name = ?, email = ?, phone = ? WHERE id = ?",
-                (name, email, phone, self.user["id"]),
-            )
+            address = getattr(self, "address_input", None) and (self.address_input.value or "").strip()
+            user_cols = {col[1] for col in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "address" in user_cols:
+                conn.execute(
+                    "UPDATE users SET full_name = ?, email = ?, phone = ?, address = ? WHERE id = ?",
+                    (name, email, phone, address, self.user["id"]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE users SET full_name = ?, email = ?, phone = ? WHERE id = ?",
+                    (name, email, phone, self.user["id"]),
+                )
+
             if self.user.get("role") == "student":
                 gender = getattr(self, "gender_input", None) and self.gender_input.value
                 dob = getattr(self, "dob_input", None) and (self.dob_input.value or "").strip()
-                address = getattr(self, "address_input", None) and (self.address_input.value or "").strip()
                 parent_name = getattr(self, "parent_input", None) and (self.parent_input.value or "").strip()
 
                 conn.execute(
@@ -616,6 +654,7 @@ class SettingsSubView(ft.Column):
             self.user["full_name"] = name
             self.user["email"] = email
             self.user["phone"] = phone
+            self.user["address"] = address
 
             # Immediately update bottom-left user badge on DashboardView
             for c in self.app_page.controls:

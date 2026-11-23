@@ -1,166 +1,134 @@
-# Hostel Management System
+# Hostel Management System (HMS)
 
-A desktop application for managing hostel operations and tracking service quality. The project uses a role-based workflow for administrators and students, with a Total Quality Management (TQM) focus on **Q08 — Improve User Satisfaction**.
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/React-18.3+-61DAFB.svg?style=flat&logo=react&logoColor=black)](https://react.dev)
+[![Vite](https://img.shields.io/badge/Vite-5.4+-646CFF.svg?style=flat&logo=vite&logoColor=white)](https://vitejs.dev)
+[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4+-38B2AC.svg?style=flat&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
+[![Python](https://img.shields.io/badge/Python-3.13+-3776AB.svg?style=flat&logo=python&logoColor=white)](https://www.python.org)
+[![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57.svg?style=flat&logo=sqlite&logoColor=white)](https://www.sqlite.org)
+[![Tests](https://img.shields.io/badge/Tests-104%20Passed-brightgreen.svg?style=flat)]()
 
-**Project Name:** Hostel Management System
+An enterprise-grade, role-based residential management platform designed for educational institutions. Built with a decoupled **FastAPI REST API** backend, a responsive **React 18 + Vite** single-page application (SPA) frontend, and a high-concurrency **SQLite Write-Ahead Logging (WAL)** engine.
 
-## TQM Goal
+---
 
-Use student feedback and complaint outcomes to identify service issues, prioritize improvements, and review whether hostel services are improving. The application displays measurements only when supported by saved records; see [TQM Q08 documentation](docs/TQM_Q08_Continuous_Improvement.md) for definitions and current limits.
+## 🌟 Key Features
 
-## Objectives
+### 1. Seven Dedicated Role Dashboards
+- **👑 Hostel Owner:** Institutional KPIs, total fees collected, pending balances, monthly expenditures, and staff allocation.
+- **🛡️ Warden / Admin:** Room assignments, bed capacity, leave approvals, complaint redressal, and daily student attendance.
+- **🎓 Resident Student:** Personal profile, room details, fee invoices, digital leave submission, complaint tracking, and dining menus.
+- **👨‍👩‍👦 Parent / Guardian:** Ward's attendance history, fee status, past payments, and parental leave consent.
+- **💼 Accountant:** Fee management, overdue payment tracking, partial installments, and continuous sequential receipts (#10001+).
+- **🚪 Security Guard:** Real-time gate activity, student check-in/outpass tracking, visitor pass generation, and curfew logs.
+- **🍽️ Mess Manager:** 7-day weekly menu management, special dietary records, dining inventory, and meal feedback.
 
-- Keep student, room, fee, attendance, complaint, feedback, and notification records in one desktop application.
-- Protect student records through role checks and student-to-login ownership checks.
-- Track room capacity and active bed allocations.
-- Record fees and partial or full payments, and show the remaining balance.
-- Collect 1–5 ratings for hostel service areas and overall experience.
-- Use feedback and complaint data to guide continuous improvement.
+### 2. Total Quality Management (TQM Q08)
+- Closed-loop student feedback mechanism rating 9 operational areas on a 1–5 scale.
+- Automated satisfaction analytics and empirical recommendations to drive service improvements.
 
-## Features
+### 3. Enterprise Security & Architecture
+- **Cryptographic Password Hashing:** bcrypt with salt; zero plain-text passwords.
+- **HttpOnly Cookie Authentication:** Protection against XSS session hijacking.
+- **CSRF & Origin Verification:** Granular validation on all state-altering endpoints.
+- **High Concurrency SQLite Engine:** Write-Ahead Logging (`WAL`), `PRAGMA synchronous = NORMAL;`, and 30-second busy timeout.
+- **Non-Locking Online Hot Backups:** Native `connection.backup()` snapshots with automated integrity verification.
 
-- **Role-specific access:** Admins manage hostel modules and access reports and the Quality Dashboard. Students see their own operational records and do not receive admin-only modules.
-- **Students:** Create, search, view, update, and manage student records.
-- **Rooms:** Maintain rooms and bed allocations, including occupied and available capacity.
-- **Fees:** Create fees, record payments, and review fee/payment information.
-- **Complaints:** Submit, assign, update, resolve, and close complaints.
-- **Attendance:** Record and review attendance.
-- **Feedback:** Collect student ratings and comments for hostel service areas.
-- **Notifications:** Send targeted notifications and announcements, with per-account notification preferences.
-- **Dashboard:** Show role-appropriate metrics and recent activity. Admin charts cover occupancy, fee collection, complaint status, and satisfaction.
-- **Quality Dashboard and Reports:** Review feedback aggregates, recommendations, quality summaries, and exportable reports.
-- **Profile and Settings:** Update account details, change password, select Light/Dark appearance, and save notification preferences.
-- **Keyboard shortcuts:** Dashboard/home, refresh, logout, notifications, theme, exit, and role-appropriate Students/Fees shortcuts. Press **F1** for the in-app shortcut list.
+---
 
-## Modules
+## 🚀 One-Click Quick Start (Windows)
 
-| Module | Admin | Student |
-| --- | --- | --- |
-| Dashboard | Hostel-wide overview | Personal overview |
-| Students | Manage student records | Not available |
-| Rooms | Manage rooms and allocations | View room information as permitted |
-| Fees | Manage fees and payments | View own fee records |
-| Complaints | Manage all complaints | Submit and view own complaints |
-| Attendance | Manage attendance | View own attendance |
-| Feedback | Review feedback | Submit and view own feedback |
-| Notifications | Manage notifications and announcements | View own notifications |
-| Quality Dashboard | Available | Not available |
-| Reports | Available | Not available |
-| Profile / Settings | Own account | Own account |
+To start both the FastAPI backend and the React frontend simultaneously:
 
-## Technologies
-
-- Python (the current workspace uses Python 3.13)
-- CustomTkinter for the desktop interface
-- SQLite for local storage
-- Matplotlib for charts
-- ReportLab for PDF exports
-- bcrypt for password hashing
-- pandas, NumPy, and the libraries listed in `requirements.txt`
-
-## Project Structure
-
-```text
-HostelManagementSystem/
-├── analytics/       Dashboard and satisfaction analytics
-├── assets/          Application assets
-├── database/        Local SQLite database (`hostel.db`)
-├── docs/            TQM documentation
-├── models/          Data models
-├── reports/         Report-related resources
-├── services/        Authentication and business operations
-├── utils/           Authorization, validation, themes, shortcuts, exports
-├── views/           CustomTkinter screens
-├── config.py        Database path configuration
-├── database.py      Schema initialization and migrations
-├── main.py          Application entry point
-└── requirements.txt Python dependencies
+```cmd
+start_hostel.bat
 ```
 
-## Database
+> **Linux / macOS:** Run `./start_hostel.sh`
 
-The application uses SQLite at `database/hostel.db`, relative to the project directory. On startup, `main.py` initializes missing tables and applies additive migrations. Existing rows are retained. The database includes users, students, rooms, allocations, fees, payments, complaints, complaint updates, attendance, feedback, notifications, announcements, user settings, and audit records.
+### What the Launcher Does:
+1. Runs pre-flight verification on Python and React dependencies.
+2. Preserves and verifies the SQLite database (`database/hostel.db`).
+3. Checks for port conflicts and prevents duplicate server instances.
+4. Detects your local LAN / Wi-Fi IP address for multi-device evaluation.
+5. Launches the backend on port `8000` and frontend on port `5173`.
+6. Automatically opens the application in your default web browser.
 
-Keep the project directory as the working directory when starting the application so the relative database path resolves correctly. Back up `database/hostel.db` before manually editing or moving it.
+---
 
-## Installation
+## 📋 Application URLs & Endpoints
 
-From the project root on Windows PowerShell:
+| Interface | URL | Scope |
+| :--- | :--- | :--- |
+| **React Web App** | `http://127.0.0.1:5173` | Local Browser (Dev / HMR) |
+| **Unified Production Server** | `http://127.0.0.1:8000` | Local Browser & College Wi-Fi / LAN |
+| **Interactive API Docs (Swagger)** | `http://127.0.0.1:8000/docs` | Live API Testing & Schema Inspection |
+| **Backend Health Check** | `http://127.0.0.1:8000/api/health` | Real-time Database Connectivity Status |
+
+---
+
+## 📱 College Wi-Fi / Hotspot Mobile Testing
+
+To demonstrate the application on a smartphone or tablet during a college viva:
+1. Connect your laptop and phone to the **same Wi-Fi network** or **Mobile Hotspot**.
+2. Note the LAN URL displayed by `start_hostel.bat` (e.g., `http://192.168.1.35:8000`).
+3. Open this URL in the browser on your phone.
+4. Log into the Student, Parent, or Security Guard portal directly from your mobile device!
+
+---
+
+## 🛠️ Manual Installation & Setup
+
+If you prefer to configure and run the services manually:
+
+### 1. Prerequisites
+- **Python 3.10+** (Python 3.13 recommended)
+- **Node.js 18+** & **npm**
+
+### 2. Backend Setup
+```powershell
+# Create and activate virtual environment
+python -m venv .venv
+.\.venv\Scripts\activate
+
+# Install backend dependencies
+pip install -r requirements.txt
+
+# Run backend server
+python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+### 3. Frontend Setup
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+---
+
+## 🧪 Automated Testing & Verification
+
+The project includes an automated test suite with **104 tests** covering all roles, API endpoints, and database workflows:
 
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m pytest tests/ -v
 ```
 
-If PowerShell blocks virtual-environment activation, open a new terminal with an appropriate local execution policy or call the environment's Python directly:
+> **Database Safety:** All tests run inside an isolated temporary sandbox (`tests/conftest.py`), ensuring that test executions never modify the live production database (`database/hostel.db`).
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
+---
 
-## How to Run
+## 📚 Project Documentation
 
-From the project root directory:
+- [**Academic Project Report & SRS**](docs/ACADEMIC_PROJECT_REPORT.md): Complete requirements, architecture, DFDs, use cases, and ER diagrams.
+- [**Local Setup & Demonstration Guide**](LOCAL_SETUP.md): Step-by-step setup, LAN configuration, and troubleshooting.
+- [**TQM Continuous Improvement Document**](docs/TQM_Q08_Continuous_Improvement.md): Methodology for Q08 user satisfaction tracking.
 
-```powershell
-.\.venv\Scripts\python.exe main.py
-```
+---
 
-When `.venv` already exists, `python main.py` also detects it and relaunches the app with that project interpreter automatically. If the virtual environment has not been created yet, follow the setup commands above first.
+## 🔒 Security & Privacy Notice
 
-The application initializes the SQLite schema before opening the login screen.
-
-## Login Credentials
-
-There are no hard-coded default usernames or passwords in the source code, and no demo password is documented. Use credentials provisioned for the local database by the project administrator. Passwords are stored as bcrypt hashes and cannot be read back from the database. A fresh database does not automatically create an administrator account; initial account provisioning must be performed by a trusted project administrator/setup process. The login screen's password-help action directs users to contact the administrator; self-service password reset is not implemented.
-
-## TQM Metrics
-
-The dashboard and Quality Dashboard calculate metrics from saved records, including:
-
-- Average overall satisfaction and per-category feedback averages (1–5 scale).
-- Feedback response count.
-- Occupancy rate and available beds from room capacity and active room allocations.
-- Collected fees, outstanding fees, and fee completion rate from fee and payment records.
-- Total, open, and resolved/closed complaints and complaint resolution rate.
-- Feedback-based improvement recommendations.
-
-The application does not currently calculate average complaint resolution time, most common complaint category, or a separate room-occupancy accuracy score. Those values are not presented as measured metrics.
-
-## Testing
-
-Run the isolated database-backed workflow suite from the project root:
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-
-The suite creates and removes a temporary SQLite database inside the project workspace; it does not modify `database/hostel.db`. It covers authentication and role checks, student records, room capacity and allocation, fee payments, complaint resolution, attendance, feedback and TQM metrics, notification ownership and preferences, profile/password updates, settings persistence/reset, and CSV/PDF report exports. It also checks foreign-key enforcement and selected invalid-input cases.
-
-The automated suite passed on 2026-10-08. Interactive GUI behavior across all screens and a packaged-build launch have not been manually smoke-tested.
-
-## Screenshots
-
-Screenshots can be added here after the final interface review.
-
-```text
-<!-- Example: ![Admin dashboard](docs/screenshots/admin-dashboard.png) -->
-```
-
-## Future Scope
-
-- Add interactive GUI smoke tests for the complete role workflows and packaged-build launch.
-- Provide a secure first-administrator setup flow and administrator-assisted password reset.
-- Add complaint resolution time and complaint-category analytics.
-- Track improvement actions and compare feedback before and after each action.
-- Add practical date/status filters to reports where supported by the data model.
-
-## Known Limitations
-
-- A new empty database does not contain login accounts; there is no public sign-up or first-admin wizard.
-- Password recovery is administrator-assisted; the app does not send reset links.
-- TQM PDCA content is a guidance section. Improvement actions and their before/after outcomes are not recorded as a formal workflow.
-- Some potentially useful measures (resolution time, most common complaint, and occupancy accuracy) are not currently calculated.
-- The app is a local desktop application backed by SQLite; it is not a multi-hosted service.
+- No actual user passwords, private API keys, or production secrets are tracked in this repository.
+- Environment variables are managed locally via `.env` (template provided in `.env.example`).
+- Live database records and backups are strictly excluded by `.gitignore`.

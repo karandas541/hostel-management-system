@@ -26,11 +26,58 @@ def _relaunch_with_project_environment():
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
     _relaunch_with_project_environment()
 
+    import socket
     import flet as ft
     from app_flet import main as flet_main
-    ft.run(flet_main)
+
+    # Run as a professional web application in browser by default, or desktop window with --desktop flag
+    is_desktop = "--desktop" in sys.argv
+    view_mode = ft.AppView.FLET_APP if is_desktop else ft.AppView.WEB_BROWSER
+
+    def _find_available_port(start_port: int = 8550, max_attempts: int = 10) -> int:
+        for p in range(start_port, start_port + max_attempts):
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                try:
+                    s.bind(("127.0.0.1", p))
+                    return p
+                except OSError:
+                    continue
+        return start_port
+
+    port = _find_available_port(8550) if not is_desktop else 8550
+
+    if is_desktop:
+        print("=" * 65)
+        print(">> Starting Hostel Management System (Desktop Window Mode)...")
+        print("=" * 65)
+        ft.run(
+            flet_main,
+            view=ft.AppView.FLET_APP,
+            assets_dir="assets",
+        )
+    else:
+        port = _find_available_port(8550)
+        print("=" * 65)
+        print(">> Starting Hostel Management System (Enterprise Web Application)")
+        print(f">> Local Web URL: http://localhost:{port}")
+        print(">> Tip: To launch as desktop window instead, use: python main.py --desktop")
+        print("=" * 65)
+        ft.run(
+            flet_main,
+            view=ft.AppView.WEB_BROWSER,
+            host="127.0.0.1",
+            port=port,
+            assets_dir="assets",
+        )
 
 
 if __name__ == "__main__":

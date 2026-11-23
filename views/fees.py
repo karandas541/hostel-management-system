@@ -316,7 +316,7 @@ class FeeManagement(ctk.CTkToplevel):
 
         self.receipt_entry = ctk.CTkEntry(
             payment_frame,
-            placeholder_text="REC001"
+            placeholder_text="Auto continuous (e.g. 10001)"
         )
 
         self.receipt_entry.grid(

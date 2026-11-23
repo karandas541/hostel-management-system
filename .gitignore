@@ -13,10 +13,21 @@ env/
 .env.*
 !.env.example
 
+# Node / Frontend dependencies & builds
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+.vite/
+frontend/.vite/
+
 # Test and coverage cache
 .pytest_cache/
 .coverage
 htmlcov/
+.test-*.sqlite
+.api-qa-*.sqlite
+.op-api-test-*.sqlite
 
 # IDE and editor files
 .vscode/
@@ -28,13 +39,24 @@ Thumbs.db
 
 # Build artifacts
 build/
-dist/
 *.egg-info/
 
-# Local databases
-database/hostel.db
-database/hostel_backup.db
+# Local databases and backups
+database/*.db
+database/*.db-wal
+database/*.db-shm
+database/backups/
+backups/
 *.db
+*.sqlite
+*.sqlite3
+*.gz
+*.tar.gz
+
+# Scratch & Temporary files
+scratch/
+browser_evidence/
 
 # Log files
 *.log
+logs/

@@ -31,32 +31,40 @@ class FeedbackSubView(ft.Column):
     def _build_header(self) -> ft.Control:
         avg = get_overall_satisfaction(actor=self.user)
         avg_str = f"Avg. Score: {avg:.1f}/5 ⭐" if avg else "No ratings yet"
+        is_admin = self.user.get("role") in ("admin", "owner")
+
+        action_controls = []
+        if not is_admin:
+            action_controls.append(
+                ft.FilledButton(
+                    content=ft.Row(
+                        controls=[
+                            ft.Icon(ft.Icons.RATE_REVIEW_ROUNDED, size=13, color=ft.Colors.WHITE),
+                            ft.Text("Submit Feedback", size=11, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                        ],
+                        spacing=4,
+                        tight=True,
+                    ),
+                    style=ft.ButtonStyle(
+                        bgcolor=ft.Colors.INDIGO_600,
+                        shape=ft.RoundedRectangleBorder(radius=6),
+                        padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+                    ),
+                    on_click=self._open_feedback_dialog,
+                )
+            )
 
         return ft.Row(
             controls=[
                 ft.Column(
                     controls=[
-                        ft.Text("Student Feedback & Experience", size=22, weight=ft.FontWeight.BOLD),
-                        ft.Text(f"Quality feedback across cleanliness, food, wifi, and warden support · {avg_str}", size=12, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
+                        ft.Text("Student Feedback & Experience", size=15, weight=ft.FontWeight.BOLD),
+                        ft.Text(f"Quality feedback across cleanliness, food, wifi, and warden support · {avg_str}", size=11, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
                     ],
                     spacing=2,
                     expand=True,
                 ),
-                ft.FilledButton(
-                    content=ft.Row(
-                        controls=[
-                            ft.Icon(ft.Icons.RATE_REVIEW_ROUNDED, size=16, color=ft.Colors.WHITE),
-                            ft.Text("Submit Feedback", size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                        ],
-                        spacing=6,
-                    ),
-                    style=ft.ButtonStyle(
-                        bgcolor=ft.Colors.INDIGO_600,
-                        shape=ft.RoundedRectangleBorder(radius=10),
-                        padding=ft.Padding.symmetric(horizontal=16, vertical=12),
-                    ),
-                    on_click=self._open_feedback_dialog,
-                ),
+                ft.Row(controls=action_controls, spacing=10) if action_controls else ft.Container(),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -65,7 +73,7 @@ class FeedbackSubView(ft.Column):
     def load_data(self):
         colors = get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)
         try:
-            feedbacks = get_all_feedback(actor=self.user)
+            feedbacks = get_all_feedback(actor=self.user, include_all=True)
             if not feedbacks:
                 self.list_container.controls = [
                     ft.Container(
@@ -96,18 +104,18 @@ class FeedbackSubView(ft.Column):
                         controls=[
                             ft.Row(
                                 controls=[
-                                    ft.Text(f"{sname} ({sid})", size=13, weight=ft.FontWeight.BOLD),
-                                    ft.Text(f"{stars} ({c_over}/5)", size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.AMBER_500),
+                                    ft.Text(f"{sname} ({sid})", size=11.5, weight=ft.FontWeight.BOLD),
+                                    ft.Text(f"{stars} ({c_over}/5)", size=11.5, weight=ft.FontWeight.BOLD, color=ft.Colors.AMBER_500),
                                 ],
                                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                             ),
-                            ft.Text(f'"{comments}"' if comments else "No written comments.", size=12, italic=True),
-                            ft.Text(f"Cleanliness: {c_clean}/5  ·  Food: {c_food}/5  ·  WiFi: {c_wifi}/5   ·  Submitted: {fdate}", size=11, color=colors["text_muted"]),
+                            ft.Text(f'"{comments}"' if comments else "No written comments.", size=11, italic=True),
+                            ft.Text(f"Cleanliness: {c_clean}/5  ·  Food: {c_food}/5  ·  WiFi: {c_wifi}/5   ·  Submitted: {fdate}", size=10, color=colors["text_muted"]),
                         ],
-                        spacing=4,
+                        spacing=3,
                     ),
-                    padding=14,
-                    border_radius=10,
+                    padding=10,
+                    border_radius=8,
                     bgcolor=colors["surface_alt"],
                 )
                 cards.append(card)

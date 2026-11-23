@@ -125,7 +125,7 @@ def add_feedback(
         connection.close()
 
 
-def get_all_feedback(actor=None):
+def get_all_feedback(actor=None, include_all=False):
     verified = require_role(actor, "admin", "student")
 
     connection = get_connection()
@@ -152,7 +152,7 @@ def get_all_feedback(actor=None):
         JOIN students
             ON feedback.student_id = students.id
         """
-    if verified["role"] == "student":
+    if verified["role"] == "student" and not include_all:
         own_id, _ = resolve_student(verified)
         query += " WHERE feedback.student_id = ?"
         cursor.execute(query + " ORDER BY feedback.id DESC", (own_id,))

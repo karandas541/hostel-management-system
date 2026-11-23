@@ -141,16 +141,30 @@ class LoginView(ft.Container):
             border_radius=20,
             clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
             bgcolor=colors["surface"],
-            border=ft.Border.all(1, colors["border"]),
+            border=ft.Border.all(1, ft.Colors.with_opacity(0.25, colors["border"])),
             shadow=ft.BoxShadow(
-                blur_radius=28,
-                spread_radius=1,
-                color=ft.Colors.with_opacity(0.12 if not is_dark else 0.45, ft.Colors.BLACK),
-                offset=ft.Offset(0, 12),
+                blur_radius=32,
+                spread_radius=2,
+                color=ft.Colors.with_opacity(0.40, ft.Colors.BLACK),
+                offset=ft.Offset(0, 16),
             ),
         )
 
-        self.content = card
+        import os
+        is_web = getattr(self.app_page, "web", False)
+        bg_src = "/login_bg.jpg" if is_web else os.path.abspath("assets/login_bg.jpg").replace("\\", "/")
+        if is_web or os.path.exists("assets/login_bg.jpg"):
+            self.image = ft.DecorationImage(
+                src=bg_src,
+                fit=ft.BoxFit.COVER,
+            )
+
+        self.content = ft.Container(
+            content=card,
+            alignment=ft.Alignment.CENTER,
+            expand=True,
+            bgcolor=ft.Colors.with_opacity(0.20, ft.Colors.BLACK),
+        )
 
     def _build_left_hero(self, colors: dict) -> ft.Container:
         def _make_feature_row(icon, title: str, subtitle: str, icon_color: str):
@@ -337,15 +351,9 @@ class LoginView(ft.Container):
             spacing=3,
         )
 
-        # Options Row (Remember me & Need Help)
+        # Options Row (Need Help)
         options_row = ft.Row(
             controls=[
-                ft.Checkbox(
-                    label="Remember me",
-                    value=self.remember_me,
-                    on_change=lambda e: setattr(self, "remember_me", e.control.value),
-                    fill_color=colors["accent"],
-                ),
                 ft.Container(expand=True),
                 ft.TextButton(
                     "Need Help?",
@@ -368,19 +376,19 @@ class LoginView(ft.Container):
             content=ft.Column(
                 controls=[
                     top_bar,
-                    ft.Container(height=6),
+                    ft.Container(height=4),
                     heading,
-                    ft.Container(height=8),
+                    ft.Container(height=6),
                     self.username_input,
                     self.password_input,
                     self.error_banner,
                     options_row,
-                    ft.Container(height=4),
+                    ft.Container(height=6),
                     self.login_btn,
-                    ft.Container(height=4),
+                    ft.Container(height=6),
                     security_note,
                 ],
-                spacing=12,
+                spacing=10,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                 alignment=ft.MainAxisAlignment.CENTER,
             ),
@@ -394,7 +402,7 @@ class LoginView(ft.Container):
         new_dark = not is_dark
         self.app_page.theme_mode = ft.ThemeMode.DARK if new_dark else ft.ThemeMode.LIGHT
         self.app_page.theme = build_theme(is_dark=new_dark)
-        self.app_page.bgcolor = get_colors(is_dark=new_dark)["page"]
+        self.app_page.bgcolor = "#0B1120"
         self._build_ui()
         self.app_page.update()
 
@@ -424,6 +432,24 @@ class LoginView(ft.Container):
                             "Please enter the unique username and password assigned to your portal account.",
                             size=12,
                             color=colors["text_muted"],
+                        ),
+                        ft.Container(
+                            content=ft.Column(
+                                controls=[
+                                    ft.Text("Demo Accounts / Roles:", size=11, weight=ft.FontWeight.BOLD, color=colors["accent"]),
+                                    ft.Text("• Admin: karan / admin123", size=10.5, color=colors["text"]),
+                                    ft.Text("• Accountant (Cashier): accountant / accountant123", size=10.5, color=colors["text"]),
+                                    ft.Text("• Hostel Owner: owner / owner123", size=10.5, color=colors["text"]),
+                                    ft.Text("• Student: STU005 / student123", size=10.5, color=colors["text"]),
+                                    ft.Text("• Parent (Child Safety): parent / parent123", size=10.5, color=colors["text"]),
+                                    ft.Text("• Security Guards (Multi-Account): guard / guard123 (Day Shift), guard2 / guard123 (Night Shift)", size=10.5, color=colors["text"]),
+                                    ft.Text("• Mess Manager (Dining Desk): mess / mess123", size=10.5, color=colors["text"]),
+                                ],
+                                spacing=3,
+                            ),
+                            padding=8,
+                            border_radius=8,
+                            bgcolor=colors["surface_alt"],
                         ),
                         ft.Divider(height=16, color=colors["border"]),
                         ft.Text(

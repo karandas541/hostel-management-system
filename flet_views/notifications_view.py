@@ -16,17 +16,17 @@ class NotificationsSubView(ft.Column):
         self.app_page = page
         self.user = user
         self.expand = True
-        self.spacing = 16
+        self.spacing = 14
 
-        self.list_container = ft.Column(scroll=ft.ScrollMode.AUTO, expand=True, spacing=10)
+        self.list_container = ft.Column(scroll=ft.ScrollMode.AUTO, expand=True, spacing=8)
 
         self.controls = [
             self._build_header(),
             ft.Container(
                 content=self.list_container,
                 expand=True,
-                padding=16,
-                border_radius=14,
+                padding=14,
+                border_radius=12,
                 bgcolor=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["surface"],
                 border=ft.Border.all(1, get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["border"]),
             ),
@@ -34,13 +34,13 @@ class NotificationsSubView(ft.Column):
         self.load_data()
 
     def _build_header(self) -> ft.Control:
-        is_admin = self.user.get("role") == "admin"
+        is_admin = self.user.get("role") in ("admin", "owner")
         return ft.Row(
             controls=[
                 ft.Column(
                     controls=[
-                        ft.Text("Notifications & Announcements", size=22, weight=ft.FontWeight.BOLD),
-                        ft.Text("Stay updated with hostel dues, maintenance notices, and broadcast alerts", size=12, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
+                        ft.Text("Notifications & Announcements", size=15, weight=ft.FontWeight.BOLD),
+                        ft.Text("Stay updated with hostel dues, maintenance notices, and broadcast alerts", size=11, color=get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)["text_muted"]),
                     ],
                     spacing=2,
                     expand=True,
@@ -48,18 +48,18 @@ class NotificationsSubView(ft.Column):
                 ft.Row(
                     controls=[
                         ft.OutlinedButton(
-                            content=ft.Row([ft.Icon(ft.Icons.DONE_ALL_ROUNDED, size=15), ft.Text("Mark all read", size=12)], spacing=6),
+                            content=ft.Row([ft.Icon(ft.Icons.DONE_ALL_ROUNDED, size=13), ft.Text("Mark all read", size=11)], spacing=4, tight=True),
                             on_click=self._mark_all_read,
-                            style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8)),
+                            style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=10, vertical=6)),
                         ),
                         ft.FilledButton(
-                            content=ft.Row([ft.Icon(ft.Icons.CAMPAIGN_ROUNDED, size=16), ft.Text("Broadcast", size=12)], spacing=6),
-                            style=ft.ButtonStyle(bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=8)),
+                            content=ft.Row([ft.Icon(ft.Icons.CAMPAIGN_ROUNDED, size=13), ft.Text("Broadcast", size=11)], spacing=4, tight=True),
+                            style=ft.ButtonStyle(bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=10, vertical=6)),
                             visible=is_admin,
                             on_click=self._open_announcement_dialog,
                         ),
                     ],
-                    spacing=10,
+                    spacing=6,
                 ),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -75,14 +75,14 @@ class NotificationsSubView(ft.Column):
                     ft.Container(
                         content=ft.Column(
                             controls=[
-                                ft.Icon(ft.Icons.NOTIFICATIONS_NONE_ROUNDED, size=40, color=colors["text_muted"]),
-                                ft.Text("You have no notifications.", color=colors["text_muted"]),
+                                ft.Icon(ft.Icons.NOTIFICATIONS_NONE_ROUNDED, size=32, color=colors["text_muted"]),
+                                ft.Text("You have no notifications.", size=12, color=colors["text_muted"]),
                             ],
                             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                            spacing=10,
+                            spacing=6,
                         ),
                         alignment=ft.Alignment.CENTER,
-                        padding=40,
+                        padding=30,
                     )
                 ]
                 self.app_page.update()
@@ -101,31 +101,31 @@ class NotificationsSubView(ft.Column):
                 card = ft.Container(
                     content=ft.Row(
                         controls=[
-                            ft.Icon(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED if not is_read else ft.Icons.NOTIFICATIONS_NONE_ROUNDED, size=20, color=icon_color),
+                            ft.Icon(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED if not is_read else ft.Icons.NOTIFICATIONS_NONE_ROUNDED, size=16, color=icon_color),
                             ft.Column(
                                 controls=[
                                     ft.Row(
                                         controls=[
-                                            ft.Text(title, size=13, weight=ft.FontWeight.BOLD if not is_read else ft.FontWeight.W_500),
+                                            ft.Text(title, size=12, weight=ft.FontWeight.BOLD if not is_read else ft.FontWeight.W_500),
                                             ft.Container(
-                                                content=ft.Text("NEW", size=9, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                                                padding=ft.Padding.symmetric(horizontal=6, vertical=2),
-                                                border_radius=8,
+                                                content=ft.Text("NEW", size=8, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                                                padding=ft.Padding.symmetric(horizontal=5, vertical=1),
+                                                border_radius=6,
                                                 bgcolor=ft.Colors.INDIGO_500,
                                                 visible=not is_read,
                                             ),
                                         ],
-                                        spacing=8,
+                                        spacing=6,
                                     ),
-                                    ft.Text(msg, size=12),
-                                    ft.Text(str(created or "Just now"), size=10, color=colors["text_muted"]),
+                                    ft.Text(msg, size=11),
+                                    ft.Text(str(created or "Just now"), size=9.5, color=colors["text_muted"]),
                                 ],
                                 spacing=2,
                                 expand=True,
                             ),
                             ft.IconButton(
                                 icon=ft.Icons.CHECK_ROUNDED,
-                                icon_size=16,
+                                icon_size=15,
                                 tooltip="Mark as read",
                                 visible=not is_read,
                                 on_click=lambda e, notif_id=nid: self._mark_read(notif_id),
@@ -133,9 +133,10 @@ class NotificationsSubView(ft.Column):
                         ],
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=10,
                     ),
-                    padding=14,
-                    border_radius=10,
+                    padding=10,
+                    border_radius=8,
                     bgcolor=colors["surface_alt"] if is_read else colors["accent_soft"],
                 )
                 cards.append(card)
@@ -143,7 +144,7 @@ class NotificationsSubView(ft.Column):
             self.list_container.controls = cards
             self.app_page.update()
         except Exception as err:
-            self.list_container.controls = [ft.Text(f"Error loading notifications: {err}", color=ft.Colors.RED_400)]
+            self.list_container.controls = [ft.Text(f"Error loading notifications: {err}", color=ft.Colors.RED_400, size=11)]
             self.app_page.update()
 
     def _mark_read(self, nid: int):
@@ -159,20 +160,20 @@ class NotificationsSubView(ft.Column):
         for c in self.app_page.controls:
             if hasattr(c, "update_sidebar_badges"):
                 c.update_sidebar_badges()
-        self.app_page.snack_bar = ft.SnackBar(ft.Text("All notifications marked as read."), bgcolor=ft.Colors.GREEN_600)
+        self.app_page.snack_bar = ft.SnackBar(ft.Text("All notifications marked as read.", size=11), bgcolor=ft.Colors.GREEN_600)
         self.app_page.snack_bar.open = True
         self.app_page.update()
 
     def _open_announcement_dialog(self, _):
-        title_field = ft.TextField(label="Announcement Title", border_radius=8)
-        msg_field = ft.TextField(label="Message to all students", multiline=True, min_lines=3, border_radius=8)
+        title_field = ft.TextField(label="Announcement Title", border_radius=8, text_size=12, dense=True)
+        msg_field = ft.TextField(label="Message to all students", multiline=True, min_lines=3, border_radius=8, text_size=12, dense=True)
 
         dlg = ft.AlertDialog(
-            title=ft.Text("Broadcast Announcement", weight=ft.FontWeight.BOLD),
+            title=ft.Row([ft.Icon(ft.Icons.CAMPAIGN_ROUNDED, color=ft.Colors.INDIGO_600, size=20), ft.Text("Broadcast Announcement", weight=ft.FontWeight.BOLD, size=15)], spacing=8),
             content=ft.Container(
                 content=ft.Column([title_field, msg_field], spacing=10),
-                width=380,
-                height=220,
+                width=360,
+                height=200,
             ),
             actions=[
                 ft.TextButton(content="Cancel", on_click=lambda _: self._close_dialog(dlg)),
@@ -197,9 +198,9 @@ class NotificationsSubView(ft.Column):
         if success:
             dlg.open = False
             self.load_data()
-            self.app_page.snack_bar = ft.SnackBar(ft.Text("Announcement sent to all users!"), bgcolor=ft.Colors.GREEN_600)
+            self.app_page.snack_bar = ft.SnackBar(ft.Text("Announcement sent to all users!", size=11), bgcolor=ft.Colors.GREEN_600)
             self.app_page.snack_bar.open = True
         else:
-            self.app_page.snack_bar = ft.SnackBar(ft.Text(f"Failed: {res}"), bgcolor=ft.Colors.RED_600)
+            self.app_page.snack_bar = ft.SnackBar(ft.Text(f"Failed: {res}", size=11), bgcolor=ft.Colors.RED_600)
             self.app_page.snack_bar.open = True
         self.app_page.update()

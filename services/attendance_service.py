@@ -74,6 +74,18 @@ def mark_entry(student_id, actor=None, remarks=None, **kwargs):
             )
 
         connection.commit()
+        try:
+            from services.notification_service import notify_student_record
+            notify_student_record(
+                student_db_id,
+                title="Hostel Entry Marked",
+                message=f"Biometric entry recorded at {ts}. Welcome back to hostel campus.",
+                actor=actor,
+                parent_title="Campus Arrival Alert",
+                parent_message=f"Your child safely entered the hostel campus at {ts}. Remarks: {remarks_val or 'Regular Entry'}.",
+            )
+        except Exception:
+            pass
         return True, "Entry marked successfully."
 
     except sqlite3.Error:
@@ -111,6 +123,20 @@ def mark_exit(student_id, actor=None, remarks=None, **kwargs):
 
         record = cursor.fetchone()
 
+        def _send_exit_notif(recorded_ts):
+            try:
+                from services.notification_service import notify_student_record
+                notify_student_record(
+                    student_db_id,
+                    title="Campus Exit Marked",
+                    message=f"Outpass exit recorded at {recorded_ts}. Remarks: {remarks_val or 'Regular outpass'}.",
+                    actor=actor,
+                    parent_title="Campus Gatepass Exit Alert",
+                    parent_message=f"Your child exited the hostel campus at {recorded_ts}. Purpose/Remarks: {remarks_val or 'Out for coaching/market/personal'}.",
+                )
+            except Exception:
+                pass
+
         if record is None:
             ts = _get_next_timestamp(None)
             cursor.execute(
@@ -122,6 +148,7 @@ def mark_exit(student_id, actor=None, remarks=None, **kwargs):
                 (student_db_id, ts, remarks_val)
             )
             connection.commit()
+            _send_exit_notif(ts)
             return True, "Exit marked successfully."
 
         rec_id, entry_time, exit_time = record
@@ -144,6 +171,7 @@ def mark_exit(student_id, actor=None, remarks=None, **kwargs):
                 (student_db_id, ts, remarks_val)
             )
             connection.commit()
+            _send_exit_notif(ts)
             return True, "Exit marked successfully."
 
         # Otherwise (exit_time is None and entry_time is set):
@@ -159,6 +187,7 @@ def mark_exit(student_id, actor=None, remarks=None, **kwargs):
         )
 
         connection.commit()
+        _send_exit_notif(ts)
         return True, "Exit marked successfully."
 
     except sqlite3.Error:
@@ -170,7 +199,7 @@ def mark_exit(student_id, actor=None, remarks=None, **kwargs):
 
 
 def get_all_attendance(actor=None):
-    verified = require_role(actor, "admin", "student")
+    verified = require_role(actor, "admin", "student", "parent", "guard", "owner")
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -187,7 +216,7 @@ def get_all_attendance(actor=None):
         JOIN students
             ON attendance.student_id = students.id
         """
-    if verified["role"] == "student":
+    if verified["role"] in ("student", "parent"):
         own_id, _ = resolve_student(verified)
         query += " WHERE attendance.student_id = ?"
         cursor.execute(query + " ORDER BY attendance.id DESC", (own_id,))
@@ -220,7 +249,7 @@ def update_attendance_remarks(attendance_id, remarks, actor=None):
 
 
 def get_today_attendance(actor=None):
-    verified = require_role(actor, "admin", "student")
+    verified = require_role(actor, "admin", "student", "parent", "guard", "owner")
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -237,7 +266,7 @@ def get_today_attendance(actor=None):
             ON attendance.student_id = students.id
         WHERE attendance.attendance_date = DATE('now')
         """
-    if verified["role"] == "student":
+    if verified["role"] in ("student", "parent"):
         own_id, _ = resolve_student(verified)
         query += " AND attendance.student_id = ?"
         cursor.execute(query + " ORDER BY attendance.id DESC", (own_id,))

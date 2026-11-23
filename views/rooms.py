@@ -145,7 +145,7 @@ class RoomsWindow(ctk.CTkToplevel):
             ctk.CTkLabel(self.room_list, text="No rooms match this search.", text_color=colors["muted"]).pack(anchor="w", padx=14, pady=20)
             return
         for room in rooms:
-            _room_id, number, floor, capacity, occupied, available, status, room_type = room
+            _room_id, number, floor, capacity, occupied, available, status, room_type = room[:8]
             card = ctk.CTkFrame(self.room_list)
             card.pack(fill="x", padx=4, pady=5)
             detail = f"Floor {floor}  ·  {room_type or 'Standard'}  ·  {occupied}/{capacity} beds occupied  ·  {available} available"

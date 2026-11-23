@@ -41,17 +41,17 @@ def add_complaint(student_id, category, description, priority="Medium", actor=No
         )
         complaint_pk = cursor.lastrowid
 
-        # Dispatch notification to all active admins so the admin's notification badge alerts them
-        admin_users = cursor.execute(
+        # Dispatch notification to all active admins and owner so staff notification badges alert them
+        staff_users = cursor.execute(
             """SELECT users.id FROM users
                LEFT JOIN user_settings ON user_settings.user_id = users.id
-               WHERE users.role = 'admin' AND users.is_active = 1
+               WHERE users.role IN ('admin', 'owner') AND users.is_active = 1
                  AND COALESCE(user_settings.notifications_enabled, 1) = 1"""
         ).fetchall()
-        for (admin_id,) in admin_users:
+        for (staff_id,) in staff_users:
             cursor.execute(
                 "INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
-                (admin_id, f"New Complaint: {category}", f"Student submitted #{complaint_pk} ({priority} priority): {description[:100]}"),
+                (staff_id, f"New Complaint: {category}", f"Student submitted #{complaint_pk} ({priority} priority): {description[:100]}"),
             )
 
         connection.commit()
@@ -66,7 +66,7 @@ def add_complaint(student_id, category, description, priority="Medium", actor=No
         connection.close()
 
 
-def get_all_complaints(actor=None):
+def get_all_complaints(actor=None, include_all=False):
     verified = require_role(actor, "admin", "student")
     connection = get_connection()
     cursor = connection.cursor()
@@ -88,7 +88,7 @@ def get_all_complaints(actor=None):
         JOIN students
             ON complaints.student_id = students.id
         """
-    if verified["role"] == "student":
+    if verified["role"] == "student" and not include_all:
         own_id, _ = resolve_student(verified)
         query += " WHERE complaints.student_id = ?"
         cursor.execute(query + " ORDER BY complaints.id DESC", (own_id,))
@@ -137,7 +137,9 @@ def get_complaint(complaint_id, actor=None):
 
 
 def update_complaint_status(complaint_id, status, actor=None):
-    require_role(actor, "admin")
+    verified = require_role(actor, "admin")
+    if verified.get("role") == "owner":
+        return False, "Only Wardens can resolve student complaints. As Owner, you can notify the Warden."
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -154,7 +156,7 @@ def update_complaint_status(complaint_id, status, actor=None):
             return False, "Invalid complaint status."
 
         cursor.execute(
-            "SELECT student_id, status FROM complaints WHERE id = ?",
+            "SELECT student_id, status, category FROM complaints WHERE id = ?",
             (complaint_id,)
         )
 
@@ -197,11 +199,86 @@ def update_complaint_status(complaint_id, status, actor=None):
             except Exception:
                 pass
 
+            # Notify Owner that Warden resolved this complaint
+            try:
+                owner_users = cursor.execute(
+                    """SELECT users.id FROM users
+                       LEFT JOIN user_settings ON user_settings.user_id = users.id
+                       WHERE users.role = 'owner' AND users.is_active = 1
+                         AND COALESCE(user_settings.notifications_enabled, 1) = 1"""
+                ).fetchall()
+                warden_name = verified.get("full_name") or verified.get("username") or "Warden"
+                cat_name = complaint[2] if len(complaint) > 2 else "General"
+                for (owner_id,) in owner_users:
+                    cursor.execute(
+                        "INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                        (
+                            owner_id,
+                            f"Ticket #{complaint_id} Resolved",
+                            f"Warden {warden_name} has resolved Complaint #{complaint_id:03d} ({cat_name}).",
+                        ),
+                    )
+                connection.commit()
+            except Exception:
+                pass
+
         return True, "Complaint status updated successfully."
 
     except Exception as error:
         connection.rollback()
         return False, "The complaint status could not be updated. Please try again."
+
+    finally:
+        connection.close()
+
+
+def notify_warden_about_complaint(complaint_id, actor=None):
+    """Allows Owner to dispatch an action reminder notification to Warden."""
+    verified = require_role(actor, "owner", "admin")
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        complaint = cursor.execute(
+            """SELECT c.id, c.category, c.priority, c.description, s.name, s.student_id
+               FROM complaints c
+               JOIN students s ON c.student_id = s.id
+               WHERE c.id = ?""",
+            (complaint_id,)
+        ).fetchone()
+
+        if complaint is None:
+            return False, "Complaint not found."
+
+        cid, cat, prio, desc, sname, scode = complaint
+        owner_name = verified.get("full_name") or verified.get("username") or "Hostel Owner"
+
+        admin_users = cursor.execute(
+            """SELECT users.id FROM users
+               LEFT JOIN user_settings ON user_settings.user_id = users.id
+               WHERE users.role = 'admin' AND users.is_active = 1
+                 AND COALESCE(user_settings.notifications_enabled, 1) = 1"""
+        ).fetchall()
+
+        if not admin_users:
+            return False, "No active warden found to receive notification."
+
+        for (admin_id,) in admin_users:
+            cursor.execute(
+                "INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                (
+                    admin_id,
+                    f"Action Required: Complaint #{cid:03d} ({cat})",
+                    f"{owner_name} requested prompt resolution for Complaint #{cid:03d} ({cat} - {prio} Priority) logged by {sname} ({scode}).",
+                ),
+            )
+
+        connection.commit()
+        return True, "Notification sent to Warden successfully."
+
+    except Exception as error:
+        connection.rollback()
+        return False, f"Could not notify warden: {error}"
 
     finally:
         connection.close()
