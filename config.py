@@ -5,6 +5,7 @@ automated testing, and cloud production environments (e.g., Render Web Service).
 """
 
 import os
+import sys
 from pathlib import Path
 
 # Attempt to load .env file if python-dotenv is present
@@ -15,11 +16,24 @@ except ImportError:
     pass
 
 # Base repository root directory
-BASE_DIR = Path(__file__).resolve().parent
+# In PyInstaller frozen bundle, sys.executable is the .exe location
+if getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).resolve().parent
+else:
+    BASE_DIR = Path(__file__).resolve().parent
 
 # Application Environment: 'development', 'testing', or 'production'
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
 IS_PRODUCTION = ENVIRONMENT == "production"
+
+# Development / Testing Quick Login Panel (strictly disabled in production mode)
+QUICK_LOGIN_ENABLED = (
+    not IS_PRODUCTION
+    and os.getenv("HOSTEL_QUICK_LOGIN", "true").strip().lower() in ("true", "1", "yes")
+)
+DEMO_CREDENTIALS_PATH = Path(
+    os.getenv("HOSTEL_DEMO_CREDENTIALS_FILE", str(BASE_DIR / "dev_credentials" / "demo_accounts.json"))
+).resolve()
 
 # Web Server Configuration
 HOST = os.getenv("HOST", "0.0.0.0" if IS_PRODUCTION else "127.0.0.1")

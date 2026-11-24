@@ -19,7 +19,7 @@ from analytics.dashboard_analytics import get_dashboard_statistics
 from services.notification_service import get_unread_count
 
 from utils.shortcuts import ShortcutManager
-from utils.role_access import get_menu_for_role
+from utils.role_access import get_menu_for_role, is_admin
 from utils.authorization import load_actor, require_menu_access, AuthorizationError
 from utils.authorization import revoke_session
 from utils.ui_theme import COLORS, get_palette, apply_professional_style
@@ -118,7 +118,7 @@ class DashboardWindow(ctk.CTk):
             self,
             home_callback=self.go_home,
             students_callback=(lambda: self.menu_clicked("Students"))
-            if self.user["role"] == "admin" else None,
+            if is_admin(self.user["role"]) else None,
             fees_callback=lambda: self.menu_clicked("Fees"),
             refresh_callback=self.refresh_active_page,
             notifications_callback=lambda: self.menu_clicked("Notifications"),
@@ -211,7 +211,12 @@ class DashboardWindow(ctk.CTk):
         self.menu_frame.pack(fill="both", expand=True, padx=10, pady=2)
 
         # ── sidebar buttons ──────────────────────────────────────────────────
-        menu_items = get_menu_for_role(self.user["role"])
+        desktop_features = {
+            "Dashboard", "Students", "Rooms", "Fees", "Complaints",
+            "Attendance", "Feedback", "Quality Dashboard", "Reports",
+            "Notifications", "Profile", "Settings"
+        }
+        menu_items = [m for m in get_menu_for_role(self.user["role"]) if m in desktop_features]
         self._menu_buttons = {}
 
         for name in menu_items:
@@ -336,7 +341,7 @@ class DashboardWindow(ctk.CTk):
         self._build_header(colors)
         self._build_stat_cards(stats, colors)
         self._build_summary_bar(stats, colors)
-        if self.user["role"] == "admin":
+        if is_admin(self.user["role"]):
             self.create_dashboard_charts(stats)
         self._build_activity_panels(stats, colors)
         self.apply_visual_theme()
@@ -427,7 +432,7 @@ class DashboardWindow(ctk.CTk):
     # ─── stat cards ──────────────────────────────────────────────────────────
 
     def _build_stat_cards(self, stats, colors):
-        if self.user["role"] == "admin":
+        if is_admin(self.user["role"]):
             satisfaction = (
                 f"{stats['average_satisfaction']:.1f}/5"
                 if stats["average_satisfaction"] is not None else "—"
@@ -524,7 +529,7 @@ class DashboardWindow(ctk.CTk):
         bar.pack(fill="x", padx=24, pady=(6, 10))
         bar.pack_propagate(False)
 
-        if self.user["role"] == "admin":
+        if is_admin(self.user["role"]):
             fee_completion = (
                 f"{stats['fee_payment_completion_rate']}%"
                 if stats["fee_payment_completion_rate"] is not None
@@ -696,7 +701,7 @@ class DashboardWindow(ctk.CTk):
     # ─── activity panels ─────────────────────────────────────────────────────
 
     def _build_activity_panels(self, stats, colors):
-        cols = 3 if self.user["role"] == "admin" else 2
+        cols = 3 if is_admin(self.user["role"]) else 2
         frame = ctk.CTkFrame(self.dashboard_scroll, fg_color="transparent")
         frame.pack(fill="x", padx=18, pady=(4, 24))
 
@@ -713,7 +718,7 @@ class DashboardWindow(ctk.CTk):
             lambda r: (f"{r[1]} · ₹{float(r[4]):,.2f}", f"{r[5] or 'Payment'}  ·  {r[6] or '—'}"),
             1, colors,
         )
-        if self.user["role"] == "admin":
+        if is_admin(self.user["role"]):
             self._activity_panel(
                 frame, "Recent Registrations", stats["recent_students"],
                 lambda r: (f"{r[1]} · {r[0]}", r[2] or "—"),

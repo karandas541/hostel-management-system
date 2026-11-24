@@ -60,3 +60,13 @@ browser_evidence/
 # Log files
 *.log
 logs/
+
+# Local dev quick-login demo credentials (never commit real secrets)
+dev_credentials/demo_accounts.json
+
+# Bundled Flet client binaries, source freeze backups, and temporary QA extraction folders
+.flet_client/
+flet/
+backups_source/
+backup_web_migration/
+tmp_exe_qa_test/

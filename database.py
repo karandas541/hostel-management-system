@@ -367,6 +367,11 @@ def initialize_database():
                 REFERENCES users(id)
         )
     """)
+    notif_cols = {col[1] for col in cursor.execute("PRAGMA table_info(notifications)").fetchall()}
+    if "category" not in notif_cols:
+        cursor.execute("ALTER TABLE notifications ADD COLUMN category TEXT DEFAULT 'General'")
+    if "priority" not in notif_cols:
+        cursor.execute("ALTER TABLE notifications ADD COLUMN priority TEXT DEFAULT 'Normal'")
 
     # =========================
     # ANNOUNCEMENTS TABLE
@@ -400,6 +405,30 @@ def initialize_database():
     """)
 
     # =========================
+    # SYSTEM SETTINGS TABLE (Institutional Config)
+    # =========================
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # Seed default system settings if table is fresh
+    default_system_configs = [
+        ("hostel_name", "Hostel ERP Student Living"),
+        ("hostel_address", "Knowledge Park Campus, Sector 62, Institutional Area"),
+        ("contact_phone", "9876543210"),
+        ("contact_email", "admin@hostelerp.edu"),
+        ("curfew_time", "22:00"),
+        ("academic_year", "2026-2027"),
+        ("current_semester", "Semester 4 (Spring 2027)"),
+    ]
+    for key, val in default_system_configs:
+        cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)", (key, val))
+
+    # =========================
     # AUDIT LOG TABLE
     # =========================
     cursor.execute("""
@@ -415,6 +444,11 @@ def initialize_database():
                 REFERENCES users(id)
         )
     """)
+    audit_cols = {col[1] for col in cursor.execute("PRAGMA table_info(audit_log)").fetchall()}
+    if "details" not in audit_cols:
+        cursor.execute("ALTER TABLE audit_log ADD COLUMN details TEXT DEFAULT ''")
+    if "ip_address" not in audit_cols:
+        cursor.execute("ALTER TABLE audit_log ADD COLUMN ip_address TEXT DEFAULT '127.0.0.1'")
 
     # =========================
     # VISITOR LOGS TABLE (Main Gate Security Checkpost)
