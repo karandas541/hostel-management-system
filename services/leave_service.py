@@ -94,9 +94,10 @@ def apply_leave(
 def get_all_leaves(actor: dict = None, status_filter: str = "All", student_code: str = None) -> list:
     """
     Retrieve leaves.
-    Students see only their own leaves.
-    Admins / Owners / Wardens see all leaves or filtered by status.
+    Students and Parents see only their own linked student's leaves.
+    Admins / Owners / Wardens / Guards / Receptionists see operational leaves.
     """
+    verified = require_role(actor, "admin", "owner", "guard", "receptionist", "student", "parent")
     conn = get_connection()
     cursor = conn.cursor()
     try:
@@ -124,9 +125,9 @@ def get_all_leaves(actor: dict = None, status_filter: str = "All", student_code:
         """
         params = []
 
-        if actor and actor.get("role") in ("student", "parent"):
+        if verified.get("role") in ("student", "parent"):
             query += " AND s.student_id = ?"
-            params.append(actor.get("student_id") or actor.get("username"))
+            params.append(verified.get("student_id") or verified.get("username"))
         elif student_code:
             query += " AND s.student_id = ?"
             params.append(student_code.strip())
@@ -146,10 +147,12 @@ def get_all_leaves(actor: dict = None, status_filter: str = "All", student_code:
 def update_leave_status(leave_id: int, new_status: str, actor: dict = None) -> tuple[bool, str]:
     """
     Update leave status: 'Approved', 'Rejected', 'On Leave', 'Returned'.
-    Only Admins, Owners, or Wardens can approve or change state.
+    Only Admins or Owners can approve/reject; Guard can mark On Leave/Returned.
     """
-    if actor and actor.get("role") == "student":
-        return False, "Students are not authorized to approve or modify leave status."
+    if new_status in ("Approved", "Rejected"):
+        require_role(actor, "admin", "owner")
+    else:
+        require_role(actor, "admin", "owner", "guard")
 
     valid_statuses = ("Pending", "Approved", "Rejected", "On Leave", "Returned")
     if new_status not in valid_statuses:
@@ -209,8 +212,7 @@ def update_leave_status(leave_id: int, new_status: str, actor: dict = None) -> t
 
 def delete_leave(leave_id: int, actor: dict = None) -> tuple[bool, str]:
     """Delete a leave record. Admin/Owner only."""
-    if actor and actor.get("role") == "student":
-        return False, "Students cannot delete leave records."
+    require_role(actor, "admin", "owner")
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -229,14 +231,15 @@ def delete_leave(leave_id: int, actor: dict = None) -> tuple[bool, str]:
 
 def get_leave_statistics(actor: dict = None) -> dict:
     """Return counts of total, active on-leave, pending approvals, and returned leaves."""
+    verified = require_role(actor, "admin", "owner", "guard", "receptionist", "student", "parent")
     conn = get_connection()
     cursor = conn.cursor()
     try:
         stu_clause = ""
         params = []
-        if actor and actor.get("role") in ("student", "parent"):
+        if verified.get("role") in ("student", "parent"):
             stu_clause = " WHERE student_id = (SELECT id FROM students WHERE student_id = ?)"
-            params.append(actor.get("student_id") or actor.get("username"))
+            params.append(verified.get("student_id") or verified.get("username"))
 
         cursor.execute(f"SELECT COUNT(*) FROM student_leaves{stu_clause}", tuple(params))
         total = cursor.fetchone()[0]

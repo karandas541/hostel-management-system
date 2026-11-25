@@ -147,7 +147,7 @@ def update_room(current_room_number, room_number, floor, capacity, room_type=Non
 
 
 def get_all_rooms(actor=None):
-    require_role(actor, "admin", "student")
+    require_role(actor, "admin", "student", "receptionist", "maintenance_supervisor", "housekeeping_manager", "owner")
     connection = get_connection()
     try:
         _sync_room_state(connection)
@@ -170,7 +170,7 @@ def get_all_rooms(actor=None):
 
 
 def get_room(room_number, actor=None):
-    require_role(actor, "admin", "student")
+    require_role(actor, "admin", "student", "receptionist", "maintenance_supervisor", "housekeeping_manager", "owner")
     connection = get_connection()
     try:
         _sync_room_state(connection)
@@ -281,6 +281,12 @@ def allocate_room(student_id, room_number, actor=None, bed_number=None):
         _sync_room_state(connection, room_id)
         _sync_student_room(connection, student_db_id)
         connection.commit()
+        # Phase 9 ERP Workflow: Room Readiness Schedule for Housekeeping
+        try:
+            from services.erp_integration_service import workflow_on_room_allocated
+            workflow_on_room_allocated(student_id=student_db_id, room_number=room_number, actor=actor)
+        except Exception:
+            pass
         try:
             notify_student_record(
                 student_db_id,
@@ -327,7 +333,7 @@ def get_allocations(actor=None, include_roommates=False):
 
 def get_room_occupants(room_number, actor=None):
     """Return all active student occupants for a specific room."""
-    require_role(actor, "admin", "student")
+    require_role(actor, "admin", "student", "receptionist", "maintenance_supervisor", "housekeeping_manager", "owner")
     connection = get_connection()
     try:
         query = """SELECT students.student_id, students.name, room_allocations.bed_number,

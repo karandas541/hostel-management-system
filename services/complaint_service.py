@@ -40,6 +40,21 @@ def add_complaint(student_id, category, description, priority="Medium", actor=No
             )
         )
         complaint_pk = cursor.lastrowid
+        connection.commit()
+
+        # Phase 9 ERP Workflow Trigger: Route to Maintenance or Housekeeping
+        try:
+            from services.erp_integration_service import workflow_on_complaint_created
+            workflow_on_complaint_created(
+                complaint_id=complaint_pk,
+                student_id=student_db_id,
+                category=category,
+                description=description,
+                priority=priority,
+                actor=actor
+            )
+        except Exception:
+            pass
 
         # Dispatch notification to all active admins and owner so staff notification badges alert them
         staff_users = cursor.execute(
@@ -67,7 +82,7 @@ def add_complaint(student_id, category, description, priority="Medium", actor=No
 
 
 def get_all_complaints(actor=None, include_all=False):
-    verified = require_role(actor, "admin", "student")
+    verified = require_role(actor, "admin", "student", "maintenance_supervisor", "housekeeping_manager", "owner")
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -103,7 +118,7 @@ def get_all_complaints(actor=None, include_all=False):
 
 
 def get_complaint(complaint_id, actor=None):
-    verified = require_role(actor, "admin", "student")
+    verified = require_role(actor, "admin", "student", "maintenance_supervisor", "housekeeping_manager", "owner")
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -137,7 +152,7 @@ def get_complaint(complaint_id, actor=None):
 
 
 def update_complaint_status(complaint_id, status, actor=None):
-    verified = require_role(actor, "admin")
+    verified = require_role(actor, "admin", "maintenance_supervisor", "housekeeping_manager")
     if verified.get("role") == "owner":
         return False, "Only Wardens can resolve student complaints. As Owner, you can notify the Warden."
     connection = get_connection()
@@ -285,7 +300,7 @@ def notify_warden_about_complaint(complaint_id, actor=None):
 
 
 def assign_complaint(complaint_id, assigned_staff, actor=None):
-    require_role(actor, "admin")
+    require_role(actor, "admin", "maintenance_supervisor", "housekeeping_manager")
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -328,7 +343,7 @@ def assign_complaint(complaint_id, assigned_staff, actor=None):
 
 
 def resolve_complaint(complaint_id, resolution_remarks, actor=None):
-    require_role(actor, "admin")
+    require_role(actor, "admin", "maintenance_supervisor", "housekeeping_manager")
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -383,7 +398,7 @@ def resolve_complaint(complaint_id, resolution_remarks, actor=None):
 
 
 def close_complaint(complaint_id, actor=None):
-    require_role(actor, "admin")
+    require_role(actor, "admin", "maintenance_supervisor", "housekeeping_manager")
     connection = get_connection()
     cursor = connection.cursor()
 

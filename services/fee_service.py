@@ -345,6 +345,17 @@ def make_payment(fee_id, amount, payment_mode, receipt_number=None, actor=None):
         connection.commit()
         if fee_row:
             try:
+                from services.erp_integration_service import workflow_on_fee_paid
+                workflow_on_fee_paid(
+                    student_id=fee_row[0],
+                    payment_amount=float(_amount_from_cents(payment_cents)),
+                    receipt_number=receipt_number,
+                    payment_mode=payment_mode,
+                    actor=actor
+                )
+            except Exception:
+                pass
+            try:
                 from services.notification_service import notify_student_record
                 notify_student_record(
                     fee_row[0],
@@ -531,3 +542,287 @@ def send_bulk_defaulter_reminders(actor=None) -> tuple[int, str]:
         except Exception:
             pass
     return count, f"Dispatched reminders to {count} overdue students and parents."
+
+
+# ── Accountant Feature Expansion: Auto Monthly Fees, Late Fees, Reconciliation, Refunds ──
+
+from datetime import datetime, timedelta
+
+def generate_monthly_fees_batch(actor: dict, month_year: str = None, amount: float = 12000.0, due_date: str = None) -> tuple[int, str]:
+    """Auto-generate monthly hostel fee bills for all active residents."""
+    require_role(actor, "accountant", "admin", "owner")
+    if not month_year:
+        month_year = datetime.now().strftime("%Y-%m")
+    if not due_date:
+        # Default due date 10th of the month
+        due_date = f"{month_year}-10"
+
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        # Find all active residents
+        students = cur.execute("SELECT id, student_id, name FROM students WHERE status = 'Active';").fetchall()
+        created_count = 0
+
+        for s_db_id, s_code, s_name in students:
+            # Prevent duplicate fee for the same student and due month
+            existing = cur.execute(
+                "SELECT id FROM fees WHERE student_id = ? AND due_date LIKE ?;",
+                (s_db_id, f"{month_year}%")
+            ).fetchone()
+            if existing:
+                continue
+
+            cur.execute(
+                "INSERT INTO fees (student_id, amount, due_date, status) VALUES (?, ?, ?, 'Pending');",
+                (s_db_id, float(amount), due_date)
+            )
+            created_count += 1
+
+        connection.commit()
+        return created_count, f"Generated {created_count} monthly fee records for cycle {month_year} (₹{amount:,.0f} due {due_date})."
+    except Exception as e:
+        connection.rollback()
+        return 0, f"Error generating batch fees: {e}"
+    finally:
+        connection.close()
+
+def calculate_late_fees(actor: dict, grace_days: int = 5, daily_penalty_rate: float = 50.0) -> list[dict]:
+    """Calculate overdue penalty fines based on grace period and daily surcharge rate."""
+    require_role(actor, "accountant", "admin", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        today = datetime.now().date()
+        rows = cur.execute(
+            """
+            SELECT fees.id, fees.student_id, fees.amount, fees.due_date, fees.status,
+                   students.name, students.student_id, students.room_number,
+                   COALESCE(SUM(payments.amount), 0) AS paid_amount
+            FROM fees
+            JOIN students ON students.id = fees.student_id
+            LEFT JOIN payments ON payments.fee_id = fees.id
+            WHERE fees.status != 'Paid'
+            GROUP BY fees.id;
+            """
+        ).fetchall()
+
+        penalties = []
+        for r in rows:
+            fee_id, s_db_id, f_amount, due_str, status, s_name, s_code, room_no, paid_amt = r
+            balance = max(0.0, float(f_amount) - float(paid_amt))
+            if balance <= 0 or not due_str:
+                continue
+
+            try:
+                due_d = datetime.strptime(due_str[:10], "%Y-%m-%d").date()
+            except ValueError:
+                continue
+
+            overdue_days = (today - due_d).days
+            chargeable_days = max(0, overdue_days - grace_days)
+            fine_amount = chargeable_days * daily_penalty_rate
+
+            if overdue_days > 0:
+                penalties.append({
+                    "fee_id": fee_id,
+                    "student_name": s_name,
+                    "student_code": s_code,
+                    "room_number": room_no or "—",
+                    "due_date": due_str,
+                    "balance_due": balance,
+                    "overdue_days": overdue_days,
+                    "chargeable_days": chargeable_days,
+                    "penalty_amount": fine_amount,
+                    "total_payable": balance + fine_amount,
+                })
+
+        return sorted(penalties, key=lambda x: x["overdue_days"], reverse=True)
+    finally:
+        connection.close()
+
+def reconcile_bank_and_cash(actor: dict, bank_balance: float, cash_balance: float, notes: str = "") -> dict:
+    """Execute cashbook vs physical bank statement balance reconciliation."""
+    verified = require_role(actor, "accountant", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        # Sum total fee collections in database
+        total_collections = cur.execute("SELECT COALESCE(SUM(amount), 0) FROM payments;").fetchone()[0]
+        # Sum total expenses paid out
+        total_expenses = cur.execute("SELECT COALESCE(SUM(amount), 0) FROM hostel_expenses;").fetchone()[0]
+        cash_book_balance = float(total_collections) - float(total_expenses)
+
+        reported_total = float(bank_balance) + float(cash_balance)
+        diff = round(reported_total - cash_book_balance, 2)
+        status = "Balanced" if abs(diff) < 1.0 else ("Surplus" if diff > 0 else "Discrepancy")
+
+        user_id = verified.get("id") if verified else None
+        rec_date = datetime.now().strftime("%Y-%m-%d")
+
+        cur.execute(
+            """
+            INSERT INTO financial_reconciliations (reconciliation_date, bank_balance, cash_book_balance, difference, status, reconciled_by, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?);
+            """,
+            (rec_date, float(bank_balance), cash_book_balance, diff, status, user_id, notes.strip())
+        )
+        connection.commit()
+
+        return {
+            "success": True,
+            "reconciliation_date": rec_date,
+            "bank_balance": float(bank_balance),
+            "cash_balance": float(cash_balance),
+            "total_liquid_funds": reported_total,
+            "system_cash_book": cash_book_balance,
+            "variance": diff,
+            "status": status,
+        }
+    except Exception as e:
+        connection.rollback()
+        return {"success": False, "error": str(e)}
+    finally:
+        connection.close()
+
+def get_bank_reconciliation_history(actor: dict) -> list[dict]:
+    """Retrieve historical reconciliation logs."""
+    require_role(actor, "accountant", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        rows = cur.execute(
+            """
+            SELECT id, reconciliation_date, bank_balance, cash_book_balance, difference, status, notes, created_at
+            FROM financial_reconciliations
+            ORDER BY id DESC LIMIT 20;
+            """
+        ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "date": r[1],
+                "bank_balance": r[2],
+                "cash_book_balance": r[3],
+                "difference": r[4],
+                "status": r[5],
+                "notes": r[6] or "Routine reconciliation",
+                "timestamp": str(r[7])[:16] if r[7] else "—",
+            }
+            for r in rows
+        ]
+    finally:
+        connection.close()
+
+def request_fee_refund(actor: dict, student_code: str, amount: float, reason: str) -> tuple[bool, str]:
+    """Register fee refund request for security deposit return or excess billing."""
+    verified = require_role(actor, "accountant", "admin", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        row = cur.execute("SELECT id, name FROM students WHERE UPPER(student_id) = ?;", (student_code.upper().strip(),)).fetchone()
+        if not row:
+            return False, f"Student '{student_code}' not found."
+
+        s_db_id, s_name = row
+        user_id = verified.get("id") if verified else None
+
+        cur.execute(
+            """
+            INSERT INTO fee_refunds (student_id, amount, reason, status)
+            VALUES (?, ?, ?, 'Pending Approval');
+            """,
+            (s_db_id, float(amount), reason.strip())
+        )
+        connection.commit()
+        return True, f"Refund request of ₹{amount:,.0f} registered for {s_name} ({student_code})."
+    except Exception as e:
+        connection.rollback()
+        return False, f"Error registering refund: {e}"
+    finally:
+        connection.close()
+
+def get_fee_refund_requests(actor: dict) -> list[dict]:
+    """Retrieve refund requests and approval status."""
+    require_role(actor, "accountant", "admin", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        rows = cur.execute(
+            """
+            SELECT fr.id, fr.amount, fr.reason, fr.status, fr.refund_date, fr.created_at, s.name, s.student_id, s.room_number
+            FROM fee_refunds fr
+            JOIN students s ON s.id = fr.student_id
+            ORDER BY fr.id DESC;
+            """
+        ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "amount": r[1],
+                "reason": r[2],
+                "status": r[3],
+                "refund_date": r[4] or "Awaiting Approval",
+                "created_at": str(r[5])[:16] if r[5] else "—",
+                "student_name": r[6],
+                "student_code": r[7],
+                "room_number": r[8] or "—",
+            }
+            for r in rows
+        ]
+    finally:
+        connection.close()
+
+def get_budget_vs_actual_analysis(actor: dict) -> dict:
+    """Compare department-wise allocated budgets with actual expenses."""
+    require_role(actor, "accountant", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        rows = cur.execute(
+            """
+            SELECT category, SUM(amount)
+            FROM hostel_expenses
+            GROUP BY category;
+            """
+        ).fetchall()
+        actuals = {r[0]: float(r[1]) for r in rows}
+
+        # Standard annual/monthly departmental budget baseline
+        budgets = {
+            "Mess & Dining": 80000.0,
+            "Maintenance & Repairs": 45000.0,
+            "Electricity & Utilities": 60000.0,
+            "Staff Wages & Salaries": 90000.0,
+            "Housekeeping & Hygiene": 25000.0,
+            "Security & Safety": 20000.0,
+            "Administrative & IT": 15000.0,
+        }
+
+        comparison = []
+        total_budget = sum(budgets.values())
+        total_actual = 0.0
+
+        for cat, b_amt in budgets.items():
+            a_amt = actuals.get(cat, 0.0)
+            total_actual += a_amt
+            var = b_amt - a_amt
+            pct = (a_amt / b_amt * 100.0) if b_amt > 0 else 0.0
+            comparison.append({
+                "category": cat,
+                "budget_amount": b_amt,
+                "actual_amount": a_amt,
+                "variance": var,
+                "utilization_pct": round(pct, 1),
+                "status": "Within Budget" if var >= 0 else "Over Budget",
+            })
+
+        return {
+            "total_budget": total_budget,
+            "total_actual": total_actual,
+            "total_variance": total_budget - total_actual,
+            "categories": comparison,
+        }
+    finally:
+        connection.close()
+

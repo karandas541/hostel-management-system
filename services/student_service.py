@@ -606,3 +606,229 @@ def get_student_dashboard_data(actor=None, target_student_id=None):
         }
     finally:
         connection.close()
+
+
+# ── Student Feature Expansion: QR Gate Pass, Room Change, Events, Lost & Found ──
+
+import uuid
+from datetime import datetime, timedelta
+
+def generate_student_qr_gate_pass(actor=None, leave_id=None, pass_type="Gate Pass"):
+    """Generate a dynamic verifiable QR Gate Pass token for student movement."""
+    verified = require_role(actor, "student", "admin", "guard")
+    student_db_id, student_code = resolve_student(verified)
+
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        token = f"GP-{student_code}-{uuid.uuid4().hex[:8].upper()}"
+        valid_from = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        valid_until = (datetime.now() + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
+
+        cur.execute(
+            """
+            INSERT INTO qr_gate_passes (token, student_id, leave_id, pass_type, valid_from, valid_until, status)
+            VALUES (?, ?, ?, ?, ?, ?, 'Active');
+            """,
+            (token, student_db_id, leave_id, pass_type, valid_from, valid_until)
+        )
+        connection.commit()
+        return {
+            "token": token,
+            "student_id": student_code,
+            "pass_type": pass_type,
+            "valid_from": valid_from,
+            "valid_until": valid_until,
+            "status": "Active"
+        }
+    finally:
+        connection.close()
+
+def get_student_active_gate_pass(actor=None):
+    """Retrieve current active gate pass token for student."""
+    verified = require_role(actor, "student", "admin", "guard")
+    student_db_id, student_code = resolve_student(verified)
+
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        row = cur.execute(
+            """
+            SELECT id, token, pass_type, valid_from, valid_until, status, verified_at
+            FROM qr_gate_passes
+            WHERE student_id = ? AND status = 'Active'
+            ORDER BY id DESC LIMIT 1;
+            """,
+            (student_db_id,)
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "id": row[0],
+            "token": row[1],
+            "pass_type": row[2],
+            "valid_from": row[3],
+            "valid_until": row[4],
+            "status": row[5],
+            "verified_at": row[6]
+        }
+    finally:
+        connection.close()
+
+def request_room_change(actor=None, requested_room_type="Double Sharing", reason=""):
+    """Submit a room change request to Warden."""
+    verified = require_role(actor, "student")
+    student_db_id, student_code = resolve_student(verified)
+
+    if not reason.strip():
+        raise ValueError("Reason for room change request cannot be empty.")
+
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        # Find current room id
+        alloc = cur.execute(
+            "SELECT room_id FROM room_allocations WHERE student_id = ? AND vacated_at IS NULL ORDER BY id DESC LIMIT 1;",
+            (student_db_id,)
+        ).fetchone()
+        current_room_id = alloc[0] if alloc else None
+
+        cur.execute(
+            """
+            INSERT INTO room_change_requests (student_id, current_room_id, requested_room_type, reason, status)
+            VALUES (?, ?, ?, ?, 'Pending');
+            """,
+            (student_db_id, current_room_id, requested_room_type.strip(), reason.strip())
+        )
+        connection.commit()
+        return {"success": True, "message": "Room change request submitted successfully."}
+    finally:
+        connection.close()
+
+def get_student_room_change_requests(actor=None):
+    """List room change requests for current student or admin."""
+    verified = require_role(actor, "student", "admin", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        if verified["role"] == "student":
+            student_db_id, _ = resolve_student(verified)
+            rows = cur.execute(
+                """
+                SELECT id, requested_room_type, reason, status, created_at, resolution_notes
+                FROM room_change_requests
+                WHERE student_id = ?
+                ORDER BY id DESC;
+                """,
+                (student_db_id,)
+            ).fetchall()
+        else:
+            rows = cur.execute(
+                """
+                SELECT rcr.id, rcr.requested_room_type, rcr.reason, rcr.status, rcr.created_at, rcr.resolution_notes, s.name, s.student_id
+                FROM room_change_requests rcr
+                JOIN students s ON s.id = rcr.student_id
+                ORDER BY rcr.id DESC;
+                """
+            ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "requested_type": r[1],
+                "reason": r[2],
+                "status": r[3],
+                "created_at": r[4],
+                "resolution_notes": r[5] or "Under review by Warden",
+                "student_name": r[6] if len(r) > 6 else "",
+                "student_code": r[7] if len(r) > 7 else "",
+            }
+            for r in rows
+        ]
+    finally:
+        connection.close()
+
+def report_lost_item(actor=None, item_name="", category="Electronics", description="", found_location=""):
+    """Report lost or found article in hostel campus."""
+    verified = require_role(actor, "student", "admin", "receptionist", "guard")
+    if not item_name.strip() or not found_location.strip():
+        raise ValueError("Item name and location are required.")
+
+    user_name = verified.get("full_name") or verified.get("username") or "Hostel Resident"
+    phone = verified.get("phone") or "Reception Desk"
+
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        cur.execute(
+            """
+            INSERT INTO lost_and_found (item_name, category, description, found_location, status, reported_by, contact_info)
+            VALUES (?, ?, ?, ?, 'Reported Lost', ?, ?);
+            """,
+            (item_name.strip(), category.strip(), description.strip(), found_location.strip(), user_name, phone)
+        )
+        connection.commit()
+        return {"success": True, "message": "Article logged in Lost & Found register."}
+    finally:
+        connection.close()
+
+def get_lost_and_found_items(actor=None, status_filter=None):
+    """Retrieve lost and found registry items."""
+    require_role(actor, "student", "admin", "receptionist", "guard", "owner")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        if status_filter:
+            rows = cur.execute(
+                "SELECT id, item_name, category, description, found_location, status, reported_by, contact_info, reported_at FROM lost_and_found WHERE status = ? ORDER BY id DESC;",
+                (status_filter,)
+            ).fetchall()
+        else:
+            rows = cur.execute(
+                "SELECT id, item_name, category, description, found_location, status, reported_by, contact_info, reported_at FROM lost_and_found ORDER BY id DESC;"
+            ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "item_name": r[1],
+                "category": r[2],
+                "description": r[3] or "—",
+                "location": r[4],
+                "status": r[5],
+                "reported_by": r[6] or "—",
+                "contact": r[7] or "—",
+                "date": r[8],
+            }
+            for r in rows
+        ]
+    finally:
+        connection.close()
+
+def get_hostel_events(actor=None):
+    """Retrieve upcoming and past hostel community events."""
+    require_role(actor, "student", "admin", "owner", "parent", "receptionist")
+    connection = get_connection()
+    try:
+        cur = connection.cursor()
+        rows = cur.execute(
+            """
+            SELECT id, title, description, event_type, event_date, start_time, end_time, location, organizer
+            FROM hostel_events
+            ORDER BY event_date ASC;
+            """
+        ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "title": r[1],
+                "description": r[2] or "—",
+                "event_type": r[3],
+                "date": r[4],
+                "time": f"{r[5] or ''} - {r[6] or ''}".strip(" -"),
+                "location": r[7] or "Campus",
+                "organizer": r[8] or "Hostel Committee",
+            }
+            for r in rows
+        ]
+    finally:
+        connection.close()
+

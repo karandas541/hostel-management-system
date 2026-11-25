@@ -6,6 +6,12 @@ from database import get_connection
 from utils.authorization import AuthorizationError, require_role, resolve_student
 
 
+ALL_NOTIFICATION_ROLES = (
+    "admin", "owner", "student", "parent", "accountant", "guard", "mess",
+    "receptionist", "maintenance_supervisor", "housekeeping_manager", "hr_manager", "inventory_manager"
+)
+
+
 def _validated_user_id(user_id):
     try:
         user_id = int(user_id)
@@ -17,16 +23,16 @@ def _validated_user_id(user_id):
 
 
 def _authorize_user_target(actor, user_id):
-    verified = require_role(actor, "admin", "student", "owner", "accountant", "parent", "guard", "mess")
+    verified = require_role(actor, *ALL_NOTIFICATION_ROLES)
     user_id = _validated_user_id(user_id)
-    if verified["role"] in ("student", "parent", "guard", "mess") and user_id != int(verified["id"]):
+    if verified["role"] not in ("admin", "owner") and user_id != int(verified["id"]):
         raise AuthorizationError("Users may access only their own notifications.")
     return verified, user_id
 
 
-def create_notification(user_id, title, message, actor=None):
-    """Create a notification for an active account; admins and accountants."""
-    require_role(actor, "admin", "accountant")
+def create_notification(user_id, title, message, category="General", priority="Normal", actor=None):
+    """Create a notification for an active account with category and priority."""
+    require_role(actor, "admin", "owner", "accountant", "hr_manager", "receptionist", "maintenance_supervisor", "housekeeping_manager", "inventory_manager", "guard", "mess")
     try:
         user_id = _validated_user_id(user_id)
     except ValueError as error:
@@ -42,10 +48,10 @@ def create_notification(user_id, title, message, actor=None):
     if len(message) > 2000:
         return False, "Notification message must be 2000 characters or fewer."
 
-    return _save_notification(user_id, title, message)
+    return _save_notification(user_id, title, message, category=category, priority=priority)
 
 
-def _save_notification(user_id, title, message, connection=None):
+def _save_notification(user_id, title, message, category="General", priority="Normal", connection=None):
     owns_connection = connection is None
     connection = connection or get_connection()
     try:
@@ -59,10 +65,18 @@ def _save_notification(user_id, title, message, connection=None):
             return False, "The selected account is unavailable."
         if not active_user[1]:
             return False, "Notifications are disabled for this account."
-        connection.execute(
-            "INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
-            (user_id, title, message),
-        )
+
+        notif_cols = {col[1] for col in connection.execute("PRAGMA table_info(notifications)").fetchall()}
+        if "category" in notif_cols and "priority" in notif_cols:
+            connection.execute(
+                "INSERT INTO notifications (user_id, title, message, category, priority) VALUES (?, ?, ?, ?, ?)",
+                (user_id, title, message, category, priority),
+            )
+        else:
+            connection.execute(
+                "INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)",
+                (user_id, title, message),
+            )
         if owns_connection:
             connection.commit()
         return True, "Notification created successfully."
@@ -173,29 +187,125 @@ def create_announcement(title, message, actor=None):
         connection.close()
 
 
-def get_user_notifications(user_id, actor=None):
-    """Get notifications for the requested user, scoped for student accounts."""
+def broadcast_role_notification(target_role, title, message, category="General", priority="Normal", actor=None):
+    """Send targeted notification to all active accounts with a specific role or all roles."""
+    verified = require_role(actor, *ALL_NOTIFICATION_ROLES)
+    if verified["role"] not in ("admin", "owner", "accountant", "hr_manager", "receptionist", "maintenance_supervisor", "housekeeping_manager", "inventory_manager"):
+        raise AuthorizationError("You do not have permission to broadcast notifications.")
+
+    title = str(title or "").strip()
+    message = str(message or "").strip()
+    if not title:
+        return False, "Notification title is required."
+    if len(title) > 150:
+        return False, "Notification title must be 150 characters or fewer."
+    if not message:
+        return False, "Notification message is required."
+    if len(message) > 2000:
+        return False, "Notification message must be 2000 characters or fewer."
+
+    connection = get_connection()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        if not target_role or target_role.lower() == "all":
+            users = connection.execute(
+                """SELECT users.id FROM users
+                   LEFT JOIN user_settings ON user_settings.user_id = users.id
+                   WHERE users.is_active = 1
+                     AND users.id != ?
+                     AND COALESCE(user_settings.notifications_enabled, 1) = 1""",
+                (verified["id"],),
+            ).fetchall()
+        else:
+            if isinstance(target_role, (list, tuple)):
+                placeholders = ",".join("?" for _ in target_role)
+                query = f"""SELECT users.id FROM users
+                           LEFT JOIN user_settings ON user_settings.user_id = users.id
+                           WHERE users.is_active = 1
+                             AND users.role IN ({placeholders})
+                             AND COALESCE(user_settings.notifications_enabled, 1) = 1"""
+                params = list(target_role)
+            else:
+                query = """SELECT users.id FROM users
+                           LEFT JOIN user_settings ON user_settings.user_id = users.id
+                           WHERE users.is_active = 1
+                             AND users.role = ?
+                             AND COALESCE(user_settings.notifications_enabled, 1) = 1"""
+                params = [target_role]
+            users = connection.execute(query, params).fetchall()
+
+        notif_cols = {col[1] for col in connection.execute("PRAGMA table_info(notifications)").fetchall()}
+        count = 0
+        for (u_id,) in users:
+            if "category" in notif_cols and "priority" in notif_cols:
+                connection.execute(
+                    "INSERT INTO notifications (user_id, title, message, is_read, category, priority) VALUES (?, ?, ?, 0, ?, ?)",
+                    (u_id, title, message, category, priority),
+                )
+            else:
+                connection.execute(
+                    "INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 0)",
+                    (u_id, title, message),
+                )
+            count += 1
+
+        connection.commit()
+        return True, f"Notification successfully delivered to {count} recipient(s)."
+    except sqlite3.Error:
+        connection.rollback()
+        return False, "A database error prevented the broadcast notification from being sent."
+    finally:
+        connection.close()
+
+
+def get_user_notifications(user_id, actor=None, category=None, priority=None, unread_only=False):
+    """Get notifications for the requested user with optional category, priority, and unread filters."""
     verified, user_id = _authorize_user_target(actor, user_id)
     connection = get_connection()
     try:
+        notif_cols = {col[1] for col in connection.execute("PRAGMA table_info(notifications)").fetchall()}
+        cat_expr = "COALESCE(category, 'General')" if "category" in notif_cols else "'General'"
+        prio_expr = "COALESCE(priority, 'Normal')" if "priority" in notif_cols else "'Normal'"
+
+        conditions = []
+        params = []
+
         if verified.get("role") == "owner":
-            return connection.execute(
-                """SELECT id, title, message, is_read, created_at
-                   FROM notifications 
-                   WHERE user_id = ? 
-                      OR title LIKE 'Announcement:%'
-                      OR title LIKE '%Owner Notice%'
-                      OR title LIKE 'New Complaint:%'
-                   GROUP BY title, message
-                   ORDER BY created_at DESC, id DESC""",
-                (user_id,),
-            ).fetchall()
-        return connection.execute(
-            """SELECT id, title, message, is_read, created_at
-               FROM notifications WHERE user_id = ? AND lower(title) != 'complaint received'
-               ORDER BY created_at DESC, id DESC""",
-            (user_id,),
-        ).fetchall()
+            conditions.append("(user_id = ? OR title LIKE 'Announcement:%' OR title LIKE '%Owner Notice%' OR title LIKE 'New Complaint:%')")
+            params.append(user_id)
+        else:
+            conditions.append("user_id = ?")
+            params.append(user_id)
+            conditions.append("lower(title) != 'complaint received'")
+
+        if unread_only:
+            conditions.append("is_read = 0")
+
+        if category and str(category).lower() != "all":
+            if "category" in notif_cols:
+                conditions.append("lower(COALESCE(category, 'General')) = lower(?)")
+                params.append(category)
+
+        if priority and str(priority).lower() != "all":
+            if "priority" in notif_cols:
+                conditions.append("lower(COALESCE(priority, 'Normal')) = lower(?)")
+                params.append(priority)
+
+        where_clause = " AND ".join(conditions)
+
+        if verified.get("role") == "owner":
+            sql = f"""SELECT id, title, message, is_read, created_at, {cat_expr} as category, {prio_expr} as priority
+                      FROM notifications 
+                      WHERE {where_clause}
+                      GROUP BY title, message
+                      ORDER BY created_at DESC, id DESC"""
+        else:
+            sql = f"""SELECT id, title, message, is_read, created_at, {cat_expr} as category, {prio_expr} as priority
+                      FROM notifications
+                      WHERE {where_clause}
+                      ORDER BY created_at DESC, id DESC"""
+
+        return connection.execute(sql, params).fetchall()
     finally:
         connection.close()
 
@@ -228,23 +338,23 @@ def get_unread_count(user_id, actor=None):
 
 
 def mark_notification_as_read(notification_id, actor=None):
-    """Mark a notification read; student, parent, guard, and mess updates are constrained to their own row."""
-    verified = require_role(actor, "admin", "student", "owner", "accountant", "parent", "guard", "mess")
+    """Mark a notification read; non-admin/owner roles update their own row."""
+    verified = require_role(actor, *ALL_NOTIFICATION_ROLES)
     try:
         notification_id = _validated_user_id(notification_id)
     except ValueError as error:
         return False, str(error)
     connection = get_connection()
     try:
-        if verified["role"] in ("student", "parent", "guard", "mess"):
-            cursor = connection.execute(
-                "UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?",
-                (notification_id, verified["id"]),
-            )
-        else:
+        if verified["role"] in ("admin", "owner"):
             cursor = connection.execute(
                 "UPDATE notifications SET is_read = 1 WHERE id = ?",
                 (notification_id,),
+            )
+        else:
+            cursor = connection.execute(
+                "UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?",
+                (notification_id, verified["id"]),
             )
         if cursor.rowcount == 0:
             connection.rollback()
