@@ -31,6 +31,46 @@ MENU_ICONS = {
     "Meal Headcount & Diets": ft.Icons.HOW_TO_REG_ROUNDED,
     "Dining Reviews & Quality": ft.Icons.REVIEWS_ROUNDED,
     "Kitchen Staff Shifts": ft.Icons.BADGE_ROUNDED,
+    "Staff Management": ft.Icons.SUPERVISED_USER_CIRCLE_ROUNDED,
+    "Financial Management": ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED,
+    "Maintenance": ft.Icons.HANDYMAN_ROUNDED,
+        "Activity Logs": ft.Icons.HISTORY_ROUNDED,
+    # Phase 9 ERP Central Command
+    "Approvals Centre": ft.Icons.VERIFIED_ROUNDED,
+    "Department Scorecards": ft.Icons.ASSESSMENT_ROUNDED,
+    "Operations Checklist": ft.Icons.CHECKLIST_RTL_ROUNDED,
+    "Department Tasks": ft.Icons.ASSIGNMENT_ROUNDED,
+    # Receptionist Desk
+    "Enquiries": ft.Icons.CONTACT_SUPPORT_ROUNDED,
+    "Admissions": ft.Icons.HOW_TO_REG_ROUNDED,
+    "Visitor Appointments": ft.Icons.EVENT_AVAILABLE_ROUNDED,
+    "Room Availability": ft.Icons.MEETING_ROOM_ROUNDED,
+    "Parcel Desk": ft.Icons.MARKUNREAD_MAILBOX_ROUNDED,
+    "Emergency Directory": ft.Icons.CONTACT_PHONE_ROUNDED,
+    # Maintenance Desk
+    "Work Orders": ft.Icons.HANDYMAN_ROUNDED,
+    "Technicians": ft.Icons.ENGINEERING_ROUNDED,
+    "Preventive Schedules": ft.Icons.CALENDAR_MONTH_ROUNDED,
+    "Maintenance Costs": ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED,
+    # Housekeeping Desk
+    "Cleaning Schedules": ft.Icons.CLEANING_SERVICES_ROUNDED,
+    "Task Checklists": ft.Icons.CHECKLIST_RTL_ROUNDED,
+    "Cleanliness Complaints": ft.Icons.REPORT_PROBLEM_ROUNDED,
+    "Inspection Reports": ft.Icons.FACT_CHECK_ROUNDED,
+    # HR Desk
+    "Employee Directory": ft.Icons.BADGE_ROUNDED,
+    "Staff Attendance": ft.Icons.SCHEDULE_ROUNDED,
+    "Leave Requests": ft.Icons.TIME_TO_LEAVE_ROUNDED,
+    "Payroll & Wages": ft.Icons.PAYMENTS_ROUNDED,
+    # Inventory Desk
+    "Store Inventory": ft.Icons.INVENTORY_2_ROUNDED,
+    "Purchase Orders": ft.Icons.SHOPPING_BAG_ROUNDED,
+    "Vendor Directory": ft.Icons.STOREFRONT_ROUNDED,
+    "Stock Movement": ft.Icons.SWAP_HORIZ_ROUNDED,
+    "Low Stock Alerts": ft.Icons.WARNING_AMBER_ROUNDED,
+    # Phase 4 Enterprise Features
+    "Audit Trail": ft.Icons.SECURITY_ROUNDED,
+    "Backup & Recovery": ft.Icons.BACKUP_ROUNDED,
 }
 
 
@@ -67,24 +107,24 @@ class DashboardView(ft.Row):
             content=ft.Row(
                 controls=[
                     ft.Container(
-                        content=ft.Text("H", size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                        width=28,
-                        height=28,
-                        border_radius=6,
+                        content=ft.Text("H", size=15, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                        width=34,
+                        height=34,
+                        border_radius=8,
                         bgcolor=ft.Colors.INDIGO_600,
                         alignment=ft.Alignment.CENTER,
                     ),
                     ft.Column(
                         controls=[
-                            ft.Text("Hostel", size=12.5, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                            ft.Text("Management", size=8.5, color=colors["sidebar_sub"]),
+                            ft.Text("Hostel ERP", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                            ft.Text("Enterprise Suite", size=10.5, color=colors["sidebar_sub"]),
                         ],
                         spacing=0,
                     ),
                 ],
-                spacing=12,
+                spacing=10,
             ),
-            padding=ft.Padding.symmetric(horizontal=10, vertical=8),
+            padding=ft.Padding.symmetric(horizontal=10, vertical=10),
         )
 
         # Navigation items
@@ -95,8 +135,8 @@ class DashboardView(ft.Row):
             is_active = (name == self.current_menu)
 
             item_controls = [
-                ft.Icon(icon, size=14, color=ft.Colors.WHITE if is_active else colors["sidebar_sub"]),
-                ft.Text(name, size=10.5, weight=ft.FontWeight.BOLD if is_active else ft.FontWeight.NORMAL,
+                ft.Icon(icon, size=18, color=ft.Colors.WHITE if is_active else colors["sidebar_sub"]),
+                ft.Text(name, size=12.5, weight=ft.FontWeight.BOLD if is_active else ft.FontWeight.NORMAL,
                     color=ft.Colors.WHITE if is_active else colors["sidebar_sub"],
                     expand=True,
                 ),
@@ -119,7 +159,7 @@ class DashboardView(ft.Row):
                                 ),
                                 ft.Text(
                                     str(unread) if unread < 100 else "99+",
-                                    size=10,
+                                    size=10.5,
                                     weight=ft.FontWeight.BOLD,
                                     color=ft.Colors.WHITE,
                                 ),
@@ -137,11 +177,11 @@ class DashboardView(ft.Row):
             btn = ft.Container(
                 content=ft.Row(
                     controls=item_controls,
-                    spacing=8,
+                    spacing=10,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                padding=ft.Padding.symmetric(horizontal=10, vertical=5),
-                border_radius=6,
+                padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                border_radius=8,
                 bgcolor=colors["sidebar_active"] if is_active else ft.Colors.TRANSPARENT,
                 ink=True,
                 on_click=lambda e, n=name: self._menu_item_clicked(n),
@@ -163,25 +203,25 @@ class DashboardView(ft.Row):
             content=ft.Row(
                 controls=[
                     ft.Container(
-                        content=ft.Text(initials, size=9.5, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                        width=24,
-                        height=24,
-                        border_radius=12,
+                        content=ft.Text(initials, size=12, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                        width=32,
+                        height=32,
+                        border_radius=16,
                         bgcolor=ft.Colors.INDIGO_500,
                         alignment=ft.Alignment.CENTER,
                     ),
                     ft.Column(
                         controls=[
-                            ft.Text(display_name, size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE, no_wrap=True),
-                            ft.Text(self.user["role"].title(), size=8.5, color=colors["sidebar_sub"]),
+                            ft.Text(display_name, size=12, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE, no_wrap=True),
+                            ft.Text(self.user["role"].replace("_", " ").title(), size=10, color=colors["sidebar_sub"]),
                         ],
                         spacing=0,
                         expand=True,
                     ),
                 ],
-                spacing=8,
+                spacing=10,
             ),
-            padding=ft.Padding.all(10),
+            padding=ft.Padding.symmetric(horizontal=12, vertical=10),
             border_radius=10,
             bgcolor=colors["sidebar_active"],
             ink=True,
@@ -201,9 +241,9 @@ class DashboardView(ft.Row):
                 ],
                 spacing=8,
             ),
-            width=190,
+            width=225,
             bgcolor=colors["sidebar"],
-            padding=ft.Padding.only(left=12, right=12, top=4, bottom=16),
+            padding=ft.Padding.only(left=10, right=10, top=4, bottom=16),
         )
 
         return sidebar_container
@@ -249,8 +289,24 @@ class DashboardView(ft.Row):
             elif self.user.get("role") == "mess":
                 from flet_views.mess_dashboard_view import MessDashboardSubView
                 self.content_area.content = MessDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme)
+            elif self.user.get("role") == "receptionist":
+                from flet_views.receptionist_dashboard_view import ReceptionistDashboardSubView
+                self.content_area.content = ReceptionistDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+            elif self.user.get("role") == "maintenance_supervisor":
+                from flet_views.maintenance_dashboard_view import MaintenanceDashboardSubView
+                self.content_area.content = MaintenanceDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+            elif self.user.get("role") == "housekeeping_manager":
+                from flet_views.housekeeping_dashboard_view import HousekeepingDashboardSubView
+                self.content_area.content = HousekeepingDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+            elif self.user.get("role") == "hr_manager":
+                from flet_views.hr_dashboard_view import HRDashboardSubView
+                self.content_area.content = HRDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+            elif self.user.get("role") == "inventory_manager":
+                from flet_views.inventory_dashboard_view import InventoryDashboardSubView
+                self.content_area.content = InventoryDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
             elif self.user.get("role") == "admin":
-                self.content_area.content = self._build_dashboard_content()
+                from flet_views.warden_dashboard_view import WardenDashboardSubView
+                self.content_area.content = WardenDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="dashboard")
             else:
                 self.content_area.content = self._build_stakeholder_view(self.user.get("role"))
         elif view_name == "Active Outpass":
@@ -316,9 +372,140 @@ class DashboardView(ft.Row):
         elif view_name == "Notifications":
             from flet_views.notifications_view import NotificationsSubView
             self.content_area.content = NotificationsSubView(self.app_page, self.user)
+        elif view_name == "Approvals Centre":
+            from flet_views.owner_dashboard_view import OwnerDashboardSubView
+            self.content_area.content = OwnerDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="approvals")
+        elif view_name == "Department Scorecards":
+            from flet_views.owner_dashboard_view import OwnerDashboardSubView
+            self.content_area.content = OwnerDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="scorecards")
+        elif view_name == "Operations Checklist":
+            self.content_area.content = self._build_operations_checklist_view()
+        elif view_name == "Department Tasks":
+            self.content_area.content = self._build_department_tasks_view()
         elif view_name == "Quality Dashboard":
             from flet_views.quality_dashboard_view import QualityDashboardSubView
             self.content_area.content = QualityDashboardSubView(self.app_page, self.user)
+        # ── Receptionist Subviews ──
+        elif view_name == "Enquiries":
+            from flet_views.receptionist_dashboard_view import ReceptionistDashboardSubView
+            self.content_area.content = ReceptionistDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name == "Visitor Appointments":
+            from flet_views.receptionist_dashboard_view import ReceptionistDashboardSubView
+            self.content_area.content = ReceptionistDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=1)
+        elif view_name == "Parcel Desk":
+            from flet_views.receptionist_dashboard_view import ReceptionistDashboardSubView
+            self.content_area.content = ReceptionistDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=2)
+        elif view_name == "Room Availability":
+            from flet_views.receptionist_dashboard_view import ReceptionistDashboardSubView
+            self.content_area.content = ReceptionistDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=3)
+        elif view_name == "Emergency Directory":
+            from flet_views.receptionist_dashboard_view import ReceptionistDashboardSubView
+            self.content_area.content = ReceptionistDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=4)
+        # ── Maintenance Subviews ──
+        elif view_name == "Work Orders":
+            from flet_views.maintenance_dashboard_view import MaintenanceDashboardSubView
+            self.content_area.content = MaintenanceDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name == "Technicians":
+            from flet_views.maintenance_dashboard_view import MaintenanceDashboardSubView
+            self.content_area.content = MaintenanceDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=1)
+        elif view_name == "Preventive Schedules":
+            from flet_views.maintenance_dashboard_view import MaintenanceDashboardSubView
+            self.content_area.content = MaintenanceDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=2)
+        elif view_name == "Maintenance Costs":
+            from flet_views.maintenance_dashboard_view import MaintenanceDashboardSubView
+            self.content_area.content = MaintenanceDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=3)
+        # ── Housekeeping Subviews ──
+        elif view_name == "Cleaning Schedules":
+            from flet_views.housekeeping_dashboard_view import HousekeepingDashboardSubView
+            self.content_area.content = HousekeepingDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name == "Task Checklists":
+            from flet_views.housekeeping_dashboard_view import HousekeepingDashboardSubView
+            self.content_area.content = HousekeepingDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=1)
+        elif view_name == "Cleanliness Complaints":
+            from flet_views.housekeeping_dashboard_view import HousekeepingDashboardSubView
+            self.content_area.content = HousekeepingDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=2)
+        elif view_name == "Inspection Reports":
+            from flet_views.housekeeping_dashboard_view import HousekeepingDashboardSubView
+            self.content_area.content = HousekeepingDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=3)
+        # ── HR Subviews ──
+        elif view_name == "Employee Directory":
+            from flet_views.hr_dashboard_view import HRDashboardSubView
+            self.content_area.content = HRDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name == "Staff Attendance":
+            from flet_views.hr_dashboard_view import HRDashboardSubView
+            self.content_area.content = HRDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=1)
+        elif view_name == "Leave Requests":
+            from flet_views.hr_dashboard_view import HRDashboardSubView
+            self.content_area.content = HRDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=2)
+        elif view_name == "Payroll & Wages":
+            from flet_views.hr_dashboard_view import HRDashboardSubView
+            self.content_area.content = HRDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=3)
+        # ── Inventory Subviews ──
+        elif view_name == "Store Inventory":
+            from flet_views.inventory_dashboard_view import InventoryDashboardSubView
+            self.content_area.content = InventoryDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name == "Purchase Orders":
+            from flet_views.inventory_dashboard_view import InventoryDashboardSubView
+            self.content_area.content = InventoryDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=1)
+        elif view_name == "Vendor Directory":
+            from flet_views.inventory_dashboard_view import InventoryDashboardSubView
+            self.content_area.content = InventoryDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=2)
+        elif view_name == "Stock Movement":
+            from flet_views.inventory_dashboard_view import InventoryDashboardSubView
+            self.content_area.content = InventoryDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=3)
+        elif view_name == "Low Stock Alerts":
+            from flet_views.inventory_dashboard_view import InventoryDashboardSubView
+            self.content_area.content = InventoryDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=4)
+        elif view_name in ("Audit Trail", "System Audit"):
+            from flet_views.audit_view import AuditSubView
+            self.content_area.content = AuditSubView(self.app_page, self.user)
+        # ── Owner Central Control Centre Department Desks ──
+        elif view_name in ("Department Hub", "Departments", "All Departments", "Operations Hub", "Operations Command"):
+            if self.user.get("role") == "admin":
+                from flet_views.warden_dashboard_view import WardenDashboardSubView
+                self.content_area.content = WardenDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="departments")
+            else:
+                from flet_views.owner_dashboard_view import OwnerDashboardSubView
+                self.content_area.content = OwnerDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="departments")
+        elif view_name in ("User Management", "Staff Management"):
+            from flet_views.owner_dashboard_view import OwnerDashboardSubView
+            self.content_area.content = OwnerDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="users")
+        elif view_name in ("Emergency Command", "Emergency Management"):
+            from flet_views.owner_dashboard_view import OwnerDashboardSubView
+            self.content_area.content = OwnerDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="emergency")
+        elif view_name in ("Global Search", "Universal Search"):
+            from flet_views.owner_dashboard_view import OwnerDashboardSubView
+            self.content_area.content = OwnerDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, mode="search")
+        elif view_name in ("Accountant Desk", "Accounting Desk", "Finance Desk"):
+            from flet_views.accountant_dashboard_view import AccountantDashboardSubView
+            self.content_area.content = AccountantDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme)
+        elif view_name in ("Reception Desk", "Receptionist Desk"):
+            from flet_views.receptionist_dashboard_view import ReceptionistDashboardSubView
+            self.content_area.content = ReceptionistDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name in ("Security Desk", "Security Operations", "Gate Desk"):
+            from flet_views.guard_dashboard_view import GuardDashboardSubView
+            self.content_area.content = GuardDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name in ("Maintenance Desk", "Facility Desk"):
+            from flet_views.maintenance_dashboard_view import MaintenanceDashboardSubView
+            self.content_area.content = MaintenanceDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name in ("Housekeeping Desk", "Hygiene Desk"):
+            from flet_views.housekeeping_dashboard_view import HousekeepingDashboardSubView
+            self.content_area.content = HousekeepingDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name in ("HR Desk", "HR & Payroll", "Workforce Operations"):
+            from flet_views.hr_dashboard_view import HRDashboardSubView
+            self.content_area.content = HRDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name in ("Inventory Desk", "Inventory & Store", "Central Store"):
+            from flet_views.inventory_dashboard_view import InventoryDashboardSubView
+            self.content_area.content = InventoryDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme, initial_tab=0)
+        elif view_name in ("Parent Portal", "Guardian Portal"):
+            from flet_views.parent_dashboard_view import ParentDashboardSubView
+            self.content_area.content = ParentDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme)
+        elif view_name in ("Student Portal", "Resident Portal"):
+            from flet_views.student_dashboard_view import StudentDashboardSubView
+            self.content_area.content = StudentDashboardSubView(self.app_page, self.user, on_navigate=self.load_view, toggle_theme_fn=self.toggle_theme)
+        elif view_name in ("Backup & Recovery", "Database Backup", "Backup Center"):
+            from flet_views.backup_view import BackupSubView
+            self.content_area.content = BackupSubView(self.app_page, self.user)
         elif view_name in ("Profile", "Settings"):
             from flet_views.settings_view import SettingsSubView
             self.content_area.content = SettingsSubView(self.app_page, self.user, self.toggle_theme, on_logout=self.on_logout)
@@ -477,62 +664,233 @@ class DashboardView(ft.Row):
 
         is_dark = self.app_page.theme_mode == ft.ThemeMode.DARK
         theme_icon = ft.Icons.LIGHT_MODE_ROUNDED if is_dark else ft.Icons.DARK_MODE_ROUNDED
-        theme_label = "Light Mode" if is_dark else "Dark Mode"
+        theme_label = "Light" if is_dark else "Dark"
 
-        unread = get_unread_count(self.user["id"], actor=self.user)
+        try:
+            unread = get_unread_count(self.user["id"], actor=self.user)
+        except Exception:
+            unread = 0
+
+        notif_row_controls = [ft.Icon(ft.Icons.NOTIFICATIONS_ROUNDED, size=16)]
+        if unread > 0:
+            notif_row_controls.append(
+                ft.Container(
+                    content=ft.Text(str(unread) if unread < 100 else "99+", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                    bgcolor=ft.Colors.RED_500,
+                    border_radius=8,
+                    padding=ft.Padding.symmetric(horizontal=5, vertical=1),
+                )
+            )
 
         header = ft.Container(
             content=ft.Row(
                 controls=[
                     ft.Column(
                         controls=[
-                            ft.Text(f"{greeting}, {self.user['username']} 👋", size=15, weight=ft.FontWeight.BOLD),
-                            ft.Text("Overview and operational statistics for your hostel", size=10, color=colors["text_muted"]),
+                            ft.Text(f"{greeting}, {self.user['username']} 👋", size=16, weight=ft.FontWeight.BOLD),
+                            ft.Text("Overview and operational command center for your hostel", size=12, color=colors["text_muted"]),
                         ],
                         spacing=2,
                         expand=True,
                     ),
-                    ft.Container(
-                        content=ft.Text(
-                            self.user["role"].upper(),
-                            size=8.5,
-                            weight=ft.FontWeight.BOLD,
-                            color=ft.Colors.INDIGO_600 if not is_dark else ft.Colors.INDIGO_400,
-                        ),
-                        padding=ft.Padding.symmetric(horizontal=8, vertical=2.5),
-                        border_radius=20,
-                        bgcolor=colors["accent_soft"],
-                        border=ft.Border.all(1, colors["accent"]),
-                    ),
-                    ft.OutlinedButton(
-                        content=ft.Row(
-                            controls=[
-                                ft.Icon(theme_icon, size=11.5),
-                                ft.Text(theme_label, size=9.5),
-                            ],
-                            spacing=6,
-                        ),
-                        on_click=lambda _: self.toggle_theme(),
-                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8)),
-                    ),
-                    ft.OutlinedButton(
-                        content=ft.Row(
-                            controls=[
-                                ft.Icon(ft.Icons.REFRESH_ROUNDED, size=11.5),
-                                ft.Text("Refresh", size=9.5),
-                            ],
-                            spacing=6,
-                        ),
-                        on_click=lambda _: self.load_view(self.current_menu),
-                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8)),
+                    ft.Row(
+                        controls=[
+                            ft.OutlinedButton(
+                                content=ft.Row([
+                                    ft.Icon(ft.Icons.SEARCH_ROUNDED, size=15),
+                                    ft.Text("Search ERP... (Ctrl+K)", size=12),
+                                ], spacing=6),
+                                on_click=lambda _: self._open_global_search_dialog(),
+                                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8), padding=ft.Padding.symmetric(horizontal=12, vertical=8)),
+                            ),
+                            ft.OutlinedButton(
+                                content=ft.Row(notif_row_controls, spacing=5),
+                                on_click=lambda _: self.load_view("Notifications"),
+                                tooltip="Notifications & Announcements",
+                                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8), padding=ft.Padding.symmetric(horizontal=10, vertical=8)),
+                            ),
+                            ft.Container(
+                                content=ft.Text(
+                                    self.user["role"].replace("_", " ").upper(),
+                                    size=10,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=ft.Colors.INDIGO_600 if not is_dark else ft.Colors.INDIGO_400,
+                                ),
+                                padding=ft.Padding.symmetric(horizontal=10, vertical=4),
+                                border_radius=20,
+                                bgcolor=colors["accent_soft"],
+                                border=ft.Border.all(1, colors["accent"]),
+                            ),
+                            ft.OutlinedButton(
+                                content=ft.Row(
+                                    controls=[
+                                        ft.Icon(theme_icon, size=14),
+                                        ft.Text(theme_label, size=12),
+                                    ],
+                                    spacing=6,
+                                ),
+                                on_click=lambda _: self.toggle_theme(),
+                                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8), padding=ft.Padding.symmetric(horizontal=10, vertical=8)),
+                            ),
+                            ft.OutlinedButton(
+                                content=ft.Row(
+                                    controls=[
+                                        ft.Icon(ft.Icons.REFRESH_ROUNDED, size=14),
+                                        ft.Text("Refresh", size=12),
+                                    ],
+                                    spacing=6,
+                                ),
+                                on_click=lambda _: self.load_view(self.current_menu),
+                                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8), padding=ft.Padding.symmetric(horizontal=10, vertical=8)),
+                            ),
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
                 ],
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            padding=ft.Padding.symmetric(vertical=4),
+            padding=ft.Padding.symmetric(vertical=6),
         )
         return header
+
+    def _open_global_search_dialog(self):
+        from services.search_service import global_search, SEARCH_CATEGORIES
+        colors = get_colors(self.app_page.theme_mode == ft.ThemeMode.DARK)
+
+        results_col = ft.Column(scroll=ft.ScrollMode.AUTO, expand=True, spacing=6)
+        results_col.controls = [
+            ft.Container(
+                content=ft.Text("Type 2 or more characters to search across Students, Employees, Rooms, Fees, Complaints, and Inventory...", size=12, color=colors["text_muted"]),
+                padding=20,
+                alignment=ft.Alignment.CENTER,
+            )
+        ]
+
+        active_cat = {"val": "All"}
+
+        def do_search(q, cat):
+            q = (q or "").strip()
+            if len(q) < 1:
+                results_col.controls = [
+                    ft.Container(
+                        content=ft.Text("Type 2 or more characters to search across Students, Employees, Rooms, Fees, Complaints, and Inventory...", size=12, color=colors["text_muted"]),
+                        padding=20,
+                        alignment=ft.Alignment.CENTER,
+                    )
+                ]
+                self.app_page.update()
+                return
+
+            hits = global_search(q, category=cat, actor=self.user)
+            if not hits:
+                results_col.controls = [
+                    ft.Container(
+                        content=ft.Column([
+                            ft.Icon(ft.Icons.SEARCH_OFF_ROUNDED, size=32, color=colors["text_muted"]),
+                            ft.Text(f"No results found for '{q}' in '{cat}' category.", size=12, color=colors["text_muted"]),
+                        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=6),
+                        padding=25,
+                        alignment=ft.Alignment.CENTER,
+                    )
+                ]
+                self.app_page.update()
+                return
+
+            items = []
+            for h in hits:
+                cat_badge = h.get("category", "")
+                title = h.get("title", "")
+                sub = h.get("subtitle", "")
+                status = h.get("status", "")
+                details = h.get("details", "")
+
+                card = ft.Container(
+                    content=ft.Row([
+                        ft.Column([
+                            ft.Row([
+                                ft.Container(
+                                    content=ft.Text(cat_badge.upper(), size=9, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                                    bgcolor=ft.Colors.INDIGO_600,
+                                    border_radius=4,
+                                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                                ),
+                                ft.Text(title, size=13, weight=ft.FontWeight.BOLD),
+                                ft.Container(
+                                    content=ft.Text(status, size=9, weight=ft.FontWeight.W_600, color=colors["text_muted"]),
+                                    bgcolor=colors["surface"],
+                                    border_radius=4,
+                                    border=ft.Border.all(0.8, colors["border"]),
+                                    padding=ft.Padding.symmetric(horizontal=5, vertical=1),
+                                    visible=bool(status),
+                                ),
+                            ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                            ft.Text(sub, size=11, color=colors["text_muted"]),
+                            ft.Text(details, size=10, color=colors["text_muted"], visible=bool(details)),
+                        ], spacing=3, expand=True),
+                    ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    padding=10,
+                    border_radius=6,
+                    bgcolor=colors["surface_alt"],
+                    border=ft.Border.all(0.8, colors["border"]),
+                )
+                items.append(card)
+
+            results_col.controls = items
+            self.app_page.update()
+
+        search_input = ft.TextField(
+            hint_text="Search students, staff, rooms, receipt #, complaints...",
+            prefix_icon=ft.Icons.SEARCH_ROUNDED,
+            autofocus=True,
+            dense=True,
+            text_size=13,
+            border_radius=8,
+            on_change=lambda e: do_search(e.control.value, active_cat["val"]),
+        )
+
+        cat_dropdown = ft.Dropdown(
+            label="Category",
+            value="All",
+            options=[ft.dropdown.Option(c) for c in SEARCH_CATEGORIES],
+            width=150,
+            dense=True,
+            text_size=12,
+            on_select=lambda e: (active_cat.update({"val": e.control.value}), do_search(search_input.value, active_cat["val"])),
+        )
+
+        dlg = ft.AlertDialog(
+            title=ft.Row([
+                ft.Icon(ft.Icons.PAGEVIEW_ROUNDED, color=ft.Colors.INDIGO_600, size=24),
+                ft.Text("Global ERP Quick Search", weight=ft.FontWeight.BOLD, size=16),
+            ], spacing=8),
+            content=ft.Container(
+                content=ft.Column([
+                    ft.Row([search_input, cat_dropdown], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    ft.Container(
+                        content=results_col,
+                        height=360,
+                        border_radius=8,
+                        bgcolor=colors["surface"],
+                        border=ft.Border.all(1, colors["border"]),
+                        padding=6,
+                    ),
+                ], spacing=10),
+                width=620,
+                height=440,
+            ),
+            actions=[
+                ft.TextButton("Close", on_click=lambda _: self._close_dialog(dlg)),
+            ],
+        )
+        self.app_page.overlay.append(dlg)
+        dlg.open = True
+        self.app_page.update()
+
+    def _close_dialog(self, dlg):
+        dlg.open = False
+        self.app_page.update()
 
     # ── Dashboard Content ─────────────────────────────────────────────────────
     def _build_dashboard_content(self) -> ft.Control:
@@ -554,12 +912,18 @@ class DashboardView(ft.Row):
             operations,
         ]
         if self.user.get("role") == "admin":
+            checklist_card = self._build_warden_checklist_section(colors, is_dark)
+            dept_tasks_card = self._build_warden_department_tasks_section(colors, is_dark)
             att_section = self._build_warden_attendance_movement_section(colors, is_dark)
             maint_section = self._build_warden_maintenance_financial_section(colors, is_dark)
             tqm_banner = self._build_tqm_banner(stats, colors)
             mess_banner = self._build_mess_preview_banner(colors)
             announcements_card = self._build_announcements_card(colors)
             scroll_items.extend([
+                ft.Container(height=14),
+                checklist_card,
+                ft.Container(height=14),
+                dept_tasks_card,
                 ft.Container(height=16),
                 att_section,
                 ft.Container(height=16),
@@ -1767,3 +2131,176 @@ class DashboardView(ft.Row):
         self.controls[0] = self.sidebar
         self.load_view(self.current_menu)
         self.app_page.update()
+
+
+    # ── Phase 9: Warden Operations Checklist Section ──────────────────────────
+    def _build_warden_checklist_section(self, colors: dict, is_dark: bool) -> ft.Control:
+        from services.erp_integration_service import get_daily_checklist, toggle_daily_checklist_item
+
+        try:
+            items = get_daily_checklist(actor=self.user)
+        except Exception:
+            items = []
+
+        total_cnt = len(items)
+        done_cnt = sum(1 for it in items if it.get("is_completed"))
+        pct = int((done_cnt / total_cnt * 100)) if total_cnt > 0 else 0
+
+        chk_controls = []
+        for it in items:
+            key = it.get("item_key")
+            title = it.get("title")
+            cat = it.get("category")
+            is_done = it.get("is_completed")
+
+            def _on_change(e, item_k=key):
+                toggle_daily_checklist_item(item_k, e.control.value, actor=self.user)
+                self.load_view("Dashboard")
+
+            chk_controls.append(
+                ft.Container(
+                    content=ft.Row(
+                        controls=[
+                            ft.Checkbox(
+                                value=is_done,
+                                on_change=_on_change,
+                                active_color=ft.Colors.GREEN_600,
+                            ),
+                            ft.Column([
+                                ft.Text(
+                                    title,
+                                    size=12,
+                                    weight=ft.FontWeight.W_500,
+                                    color=colors["text_muted"] if is_done else colors["text"],
+                                    style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH if is_done else None),
+                                ),
+                                ft.Text(cat, size=9.5, color=colors["text_muted"]),
+                            ], spacing=1, expand=True),
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=4),
+                    border_radius=6,
+                    bgcolor=ft.Colors.with_opacity(0.04, ft.Colors.BLACK) if not is_done else ft.Colors.with_opacity(0.05, ft.Colors.GREEN_500),
+                )
+            )
+
+        header_row = ft.Row(
+            controls=[
+                ft.Row([
+                    ft.Icon(ft.Icons.CHECKLIST_RTL_ROUNDED, color=ft.Colors.INDIGO_600 if not is_dark else ft.Colors.INDIGO_400, size=20),
+                    ft.Text("Daily Operational Inspection Checklist", size=14, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                ], spacing=8),
+                ft.Container(
+                    content=ft.Text(f"{done_cnt}/{total_cnt} Completed ({pct}%)", size=10.5, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+                    border_radius=6,
+                    bgcolor=ft.Colors.GREEN_600 if pct == 100 else ft.Colors.INDIGO_600,
+                ),
+            ],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        )
+
+        return ft.Container(
+            content=ft.Column(
+                controls=[
+                    header_row,
+                    ft.ProgressBar(value=pct / 100.0, color=ft.Colors.GREEN_500, bgcolor=colors["border"]),
+                    ft.ResponsiveRow(
+                        controls=[
+                            ft.Container(content=c, col={"xs": 12, "md": 6}) for c in chk_controls
+                        ],
+                        spacing=6,
+                    ),
+                ],
+                spacing=10,
+            ),
+            padding=16,
+            border_radius=12,
+            bgcolor=colors["surface"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+    # ── Phase 9: Warden Department Tasks & Pending Escalations Section ────────
+    def _build_warden_department_tasks_section(self, colors: dict, is_dark: bool) -> ft.Control:
+        from services.erp_integration_service import get_department_scorecards, get_critical_alerts
+
+        try:
+            alerts = get_critical_alerts(actor=self.user)
+            sc = get_department_scorecards(actor=self.user)
+        except Exception:
+            alerts = []
+            sc = {}
+
+        task_tiles = [
+            ("Unresolved Complaints", f"{sc.get('maintenance', {}).get('total_tickets', 0) - sc.get('maintenance', {}).get('resolved_tickets', 0)} Active", ft.Icons.HANDYMAN_ROUNDED, ft.Colors.ORANGE_600, "Complaints"),
+            ("Housekeeping Inspections", f"{sc.get('housekeeping', {}).get('total_tasks', 0) - sc.get('housekeeping', {}).get('completed_tasks', 0)} Pending", ft.Icons.CLEANING_SERVICES_ROUNDED, ft.Colors.CYAN_600, "Quality Dashboard"),
+            ("Active Gate Visitors", f"{sc.get('security', {}).get('active_visitors_inside', 0)} Inside", ft.Icons.DOOR_SLIDING_ROUNDED, ft.Colors.PURPLE_600, "Attendance"),
+            ("Dining Reviews & Diets", f"{sc.get('mess', {}).get('active_special_diets', 0)} Diets", ft.Icons.RESTAURANT_ROUNDED, ft.Colors.AMBER_600, "Mess Menu"),
+        ]
+
+        cards = []
+        for label, val_str, icon, col, nav_tgt in task_tiles:
+            cards.append(
+                ft.Container(
+                    content=ft.Row(
+                        controls=[
+                            ft.Icon(icon, size=20, color=col),
+                            ft.Column([
+                                ft.Text(label, size=11, color=colors["text_muted"]),
+                                ft.Text(val_str, size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ], spacing=1, expand=True),
+                            ft.Icon(ft.Icons.ARROW_FORWARD_IOS_ROUNDED, size=12, color=colors["text_muted"]),
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    padding=10,
+                    border_radius=8,
+                    bgcolor=colors["surface_alt"],
+                    border=ft.Border.all(1, colors["border"]),
+                    col={"xs": 12, "sm": 6, "md": 3},
+                    ink=True,
+                    on_click=lambda _, t=nav_tgt: self.load_view(t),
+                )
+            )
+
+        return ft.Container(
+            content=ft.Column(
+                controls=[
+                    ft.Row([
+                        ft.Icon(ft.Icons.TASK_ALT_ROUNDED, color=ft.Colors.INDIGO_600 if not is_dark else ft.Colors.INDIGO_400, size=18),
+                        ft.Text("Departmental Operations & Task Telemetry", size=13.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ], spacing=6),
+                    ft.ResponsiveRow(controls=cards, spacing=8),
+                ],
+                spacing=10,
+            ),
+            padding=14,
+            border_radius=12,
+            bgcolor=colors["surface"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+    def _build_operations_checklist_view(self) -> ft.Control:
+        is_dark = self.app_page.theme_mode == ft.ThemeMode.DARK
+        colors = get_colors(is_dark)
+        checklist = self._build_warden_checklist_section(colors, is_dark)
+        return ft.Column([
+            ft.Text("Hostel Daily Operations & Inspection Checklist", size=18, weight=ft.FontWeight.BOLD, color=colors["text"]),
+            ft.Text("Systematic daily verification roster across dining, sanitation, security, and attendance.", size=12, color=colors["text_muted"]),
+            ft.Container(height=10),
+            checklist,
+        ], spacing=8, expand=True, scroll=ft.ScrollMode.AUTO)
+
+    def _build_department_tasks_view(self) -> ft.Control:
+        is_dark = self.app_page.theme_mode == ft.ThemeMode.DARK
+        colors = get_colors(is_dark)
+        tasks = self._build_warden_department_tasks_section(colors, is_dark)
+        return ft.Column([
+            ft.Text("Cross-Departmental Tasks & Escalations", size=18, weight=ft.FontWeight.BOLD, color=colors["text"]),
+            ft.Text("Central monitoring of open work orders, security desk entries, and meal dietary needs.", size=12, color=colors["text_muted"]),
+            ft.Container(height=10),
+            tasks,
+        ], spacing=8, expand=True, scroll=ft.ScrollMode.AUTO)

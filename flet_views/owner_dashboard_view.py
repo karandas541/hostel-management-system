@@ -32,6 +32,30 @@ from services.owner_service import (
     add_facility_maintenance_task,
     update_facility_maintenance_status,
     delete_facility_maintenance_task,
+    get_owner_pending_approvals,
+    process_owner_approval,
+    get_owner_department_scorecards,
+    get_owner_critical_alerts,
+    get_owner_recent_activity,
+    get_all_system_users,
+    create_staff_account,
+    toggle_user_active_status,
+    admin_reset_user_password,
+    execute_global_erp_search,
+    get_active_emergency_alerts,
+    get_financial_forecasting,
+    get_monthly_profit_and_loss,
+    get_smart_unusual_expense_alerts,
+    get_department_performance_ranking,
+)
+from services.fee_service import (
+    get_budget_vs_actual_analysis,
+    get_fee_refund_requests,
+    get_bank_reconciliation_history,
+    reconcile_bank_and_cash,
+)
+from services.erp_integration_service import (
+    trigger_emergency_broadcast,
 )
 from services.room_service import get_all_rooms, get_room_occupants, allocate_room, deallocate_room, get_allocations
 from flet_views.theme import get_colors, build_responsive_table
@@ -45,7 +69,7 @@ class OwnerDashboardSubView(ft.Column):
         self.on_navigate = on_navigate
         self.toggle_theme_fn = toggle_theme_fn
         if mode == "dashboard" and initial_tab > 0:
-            tab_mode_map = {1: "financial", 2: "maintenance", 3: "audit"}
+            tab_mode_map = {1: "financial", 2: "maintenance", 3: "audit", 4: "approvals", 5: "scorecards"}
             self.mode = tab_mode_map.get(initial_tab, "dashboard")
         else:
             self.mode = mode.lower().strip()
@@ -80,6 +104,9 @@ class OwnerDashboardSubView(ft.Column):
 
         # Interactive state for Dashboard Room & Bed Matrix
         self.selected_matrix_filter = "All"
+
+        # Interactive state for Approvals Centre filter
+        self.selected_approval_filter = "All"
 
         self.controls = [self.content_container]
         self.load_data()
@@ -154,6 +181,66 @@ class OwnerDashboardSubView(ft.Column):
             audit_tab = self._build_audit_tab(colors)
             self.content_container.controls = [header, audit_tab, ft.Container(height=32)]
 
+        elif self.mode == "approvals":
+            header = self._build_section_header(
+                "Executive Approvals Centre",
+                "Review and authorize purchase orders, staff leave requests, facility maintenance work orders, and student gate passes.",
+                colors,
+                is_dark,
+            )
+            approvals_tab = self._build_approvals_centre_tab(colors)
+            self.content_container.controls = [header, approvals_tab, ft.Container(height=32)]
+
+        elif self.mode == "scorecards":
+            header = self._build_section_header(
+                "Cross-Department Performance Scorecards",
+                "Real-time operational KPIs, maintenance SLA, hygiene inspection scores, mess ratings, and security watch.",
+                colors,
+                is_dark,
+            )
+            scorecards_tab = self._build_department_scorecards_tab(colors)
+            self.content_container.controls = [header, scorecards_tab, ft.Container(height=32)]
+
+        elif self.mode in ("departments", "department_hub"):
+            header = self._build_section_header(
+                "Hostel Department Command Hub",
+                "Central oversight and instantaneous access to all 12 operational departments and specialized desks.",
+                colors,
+                is_dark,
+            )
+            dept_tab = self._build_department_hub_tab(colors, is_dark)
+            self.content_container.controls = [header, dept_tab, ft.Container(height=32)]
+
+        elif self.mode in ("users", "user_management"):
+            header = self._build_section_header(
+                "Enterprise User & Access Management",
+                "Manage all system accounts across all 12 roles. Toggle account status, reset passwords, and onboard staff.",
+                colors,
+                is_dark,
+            )
+            users_tab = self._build_user_management_tab(colors, is_dark)
+            self.content_container.controls = [header, users_tab, ft.Container(height=32)]
+
+        elif self.mode in ("emergency", "emergency_command"):
+            header = self._build_section_header(
+                "Hostel Emergency & Incident Command Centre",
+                "Rapid crisis escalation, real-time emergency broadcasts to residents and staff, and emergency directory.",
+                colors,
+                is_dark,
+            )
+            emergency_tab = self._build_emergency_command_tab(colors, is_dark)
+            self.content_container.controls = [header, emergency_tab, ft.Container(height=32)]
+
+        elif self.mode in ("search", "global_search"):
+            header = self._build_section_header(
+                "Universal ERP Search & Intelligence",
+                "Real-time global search across students, staff, rooms, complaints, inventory, and visitor records.",
+                colors,
+                is_dark,
+            )
+            search_tab = self._build_global_search_tab(colors, is_dark)
+            self.content_container.controls = [header, search_tab, ft.Container(height=32)]
+
         else:
             # Executive Dashboard Overview
             header_banner = self._build_header_banner(colors, is_dark)
@@ -161,13 +248,14 @@ class OwnerDashboardSubView(ft.Column):
             split_overview = self._build_dashboard_executive_split(colors, is_dark)
             nav_hub = self._build_executive_nav_hub(colors, is_dark)
 
-            self.content_container.controls = [
+            items = [
                 header_banner,
                 kpi_cards,
                 split_overview,
                 nav_hub,
                 ft.Container(height=32),
             ]
+            self.content_container.controls = items
 
         self.app_page.update()
 
@@ -445,8 +533,8 @@ class OwnerDashboardSubView(ft.Column):
                 spark_heights = [10, 16, 12, 20, 26]
 
             badge = ft.Container(
-                content=ft.Text(badge_text, size=9.5, weight=ft.FontWeight.BOLD, color=accent_col),
-                padding=ft.Padding.symmetric(horizontal=7, vertical=2.5),
+                content=ft.Text(badge_text, size=11, weight=ft.FontWeight.BOLD, color=accent_col),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=3),
                 border_radius=6,
                 bgcolor=bg_tint,
             )
@@ -455,12 +543,12 @@ class OwnerDashboardSubView(ft.Column):
                 controls=[
                     ft.Row(
                         controls=[
-                            ft.Text(title.upper(), size=9, weight=ft.FontWeight.BOLD, color=colors["text_muted"], expand=True, no_wrap=True),
+                            ft.Text(title.upper(), size=11.5, weight=ft.FontWeight.BOLD, color=colors["text_muted"], expand=True, no_wrap=True),
                             ft.Container(
-                                content=ft.Icon(icon, size=17, color=accent_col),
-                                width=32,
-                                height=32,
-                                border_radius=8,
+                                content=ft.Icon(icon, size=20, color=accent_col),
+                                width=38,
+                                height=38,
+                                border_radius=10,
                                 bgcolor=bg_tint,
                                 alignment=ft.Alignment.CENTER,
                             ),
@@ -469,7 +557,7 @@ class OwnerDashboardSubView(ft.Column):
                     ),
                     ft.Row(
                         controls=[
-                            ft.Text(value, size=16, weight=ft.FontWeight.BOLD, color=colors["text"], no_wrap=True),
+                            ft.Text(value, size=22, weight=ft.FontWeight.BOLD, color=colors["text"], no_wrap=True),
                             ft.Container(expand=True),
                             _make_spark_bars(accent_col, spark_heights),
                         ],
@@ -479,8 +567,8 @@ class OwnerDashboardSubView(ft.Column):
                         controls=[
                             badge,
                             ft.Container(expand=True),
-                            ft.Text(subtext, size=10.5, color=colors["text_muted"], weight=ft.FontWeight.W_500, no_wrap=True),
-                            ft.Icon(ft.Icons.ARROW_FORWARD_IOS_ROUNDED, size=9, color=colors["text_muted"]),
+                            ft.Text(subtext, size=12, color=colors["text_muted"], weight=ft.FontWeight.W_500, no_wrap=True),
+                            ft.Icon(ft.Icons.ARROW_FORWARD_IOS_ROUNDED, size=11, color=colors["text_muted"]),
                         ],
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
@@ -1578,6 +1666,8 @@ class OwnerDashboardSubView(ft.Column):
             ("Financial Management", ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED),
             ("Maintenance", ft.Icons.BUILD_CIRCLE_ROUNDED),
             ("Activity Logs", ft.Icons.SECURITY_ROUNDED),
+            ("Approvals Centre", ft.Icons.VERIFIED_ROUNDED),
+            ("Department Scorecards", ft.Icons.ASSESSMENT_ROUNDED),
         ]
 
         self.tab_buttons = []
@@ -1657,6 +1747,14 @@ class OwnerDashboardSubView(ft.Column):
             self.tab_content_area.content = self._build_facility_tab(colors)
         elif self.selected_tab_idx == 3:
             self.tab_content_area.content = self._build_audit_tab(colors)
+        elif self.selected_tab_idx == 4:
+            self.tab_content_area.content = self._build_approvals_centre_tab(colors)
+        elif self.selected_tab_idx == 5:
+            self.tab_content_area.content = self._build_department_scorecards_tab(colors)
+        elif self.selected_tab_idx == 4:
+            self.tab_content_area.content = self._build_approvals_centre_tab(colors)
+        elif self.selected_tab_idx == 5:
+            self.tab_content_area.content = self._build_department_scorecards_tab(colors)
 
     # ── Tab 0: Staff & Security Personnel Management ─────────────────────────
     def _build_wardens_tab(self, colors: dict) -> ft.Control:
@@ -2423,6 +2521,26 @@ class OwnerDashboardSubView(ft.Column):
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
                 ft.Container(expand=True),
+                ft.OutlinedButton(
+                    content=ft.Row([ft.Icon(ft.Icons.TRENDING_UP_ROUNDED, size=13), ft.Text("Forecast & P&L", size=10.5)], spacing=4, tight=True),
+                    on_click=lambda _: self._open_owner_forecast_pnl_dialog(colors),
+                    style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=8, vertical=5)),
+                ),
+                ft.OutlinedButton(
+                    content=ft.Row([ft.Icon(ft.Icons.PIE_CHART_OUTLINE_ROUNDED, size=13), ft.Text("Budget vs Actual", size=10.5)], spacing=4, tight=True),
+                    on_click=lambda _: self._open_owner_budget_vs_actual_dialog(colors),
+                    style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=8, vertical=5)),
+                ),
+                ft.OutlinedButton(
+                    content=ft.Row([ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, size=13, color=ft.Colors.AMBER_700), ft.Text("Smart Alerts", size=10.5)], spacing=4, tight=True),
+                    on_click=lambda _: self._open_owner_smart_alerts_dialog(colors),
+                    style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=8, vertical=5)),
+                ),
+                ft.OutlinedButton(
+                    content=ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, size=13), ft.Text("Recon & Refunds", size=10.5)], spacing=4, tight=True),
+                    on_click=lambda _: self._open_owner_recon_refunds_dialog(colors),
+                    style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=6), padding=ft.Padding.symmetric(horizontal=8, vertical=5)),
+                ),
                 ft.FilledButton(
                     content=ft.Row(
                         controls=[
@@ -4154,3 +4272,1499 @@ class OwnerDashboardSubView(ft.Column):
         except Exception:
             if self.on_navigate:
                 self.on_navigate("Rooms")
+
+
+    def _set_approval_filter(self, key: str):
+        self.selected_approval_filter = key
+        self._render_view()
+
+    # ── Phase 9: Approvals Centre Tab ─────────────────────────────────────────
+    def _build_approvals_centre_tab(self, colors: dict) -> ft.Control:
+        is_dark = self.app_page.theme_mode == ft.ThemeMode.DARK
+        try:
+            all_approvals = get_owner_pending_approvals(actor=self.user)
+        except Exception:
+            all_approvals = []
+
+        filter_opts = [
+            ("All", "All"),
+            ("purchase_order", "Purchase Orders"),
+            ("facility_maintenance", "Maintenance (>₹2.5k)"),
+            ("fee_refund", "Fee Refunds"),
+            ("room_change", "Room Transfers"),
+            ("staff_leave", "Staff Leaves"),
+            ("student_leave", "Student Leaves"),
+        ]
+        if self.selected_approval_filter == "All":
+            approvals = all_approvals
+        else:
+            approvals = [a for a in all_approvals if a.get("type") == self.selected_approval_filter]
+
+        total_cnt = len(all_approvals)
+        high_cnt = sum(1 for a in all_approvals if a.get("priority") == "High")
+        total_val = sum(a.get("amount", 0.0) for a in all_approvals)
+
+        filter_chips = ft.Row(
+            controls=[
+                ft.Container(
+                    content=ft.Text(
+                        f"{lbl} ({len(all_approvals) if k == 'All' else sum(1 for a in all_approvals if a.get('type') == k)})",
+                        size=10,
+                        weight=ft.FontWeight.BOLD if self.selected_approval_filter == k else ft.FontWeight.NORMAL,
+                        color=ft.Colors.WHITE if self.selected_approval_filter == k else colors["text_muted"],
+                    ),
+                    padding=ft.Padding.symmetric(horizontal=10, vertical=5),
+                    border_radius=14,
+                    bgcolor=ft.Colors.INDIGO_600 if self.selected_approval_filter == k else colors["surface_alt"],
+                    border=ft.Border.all(1, ft.Colors.INDIGO_600 if self.selected_approval_filter == k else colors["border"]),
+                    ink=True,
+                    on_click=lambda _, fk=k: self._set_approval_filter(fk),
+                )
+                for k, lbl in filter_opts
+            ],
+            spacing=6,
+            scroll=ft.ScrollMode.AUTO,
+        )
+
+        # Header summary row
+        summary_row = ft.ResponsiveRow(
+            controls=[
+                ft.Container(
+                    content=ft.Row([
+                        ft.Icon(ft.Icons.PENDING_ACTIONS_ROUNDED, size=24, color=ft.Colors.AMBER_600),
+                        ft.Column([
+                            ft.Text("Pending Approvals", size=11, color=colors["text_muted"]),
+                            ft.Text(f"{total_cnt} Requests", size=18, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ], spacing=1),
+                    ], spacing=12),
+                    padding=14,
+                    border_radius=10,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                    col={"xs": 12, "sm": 4},
+                ),
+                ft.Container(
+                    content=ft.Row([
+                        ft.Icon(ft.Icons.PRIORITY_HIGH_ROUNDED, size=24, color=ft.Colors.RED_500),
+                        ft.Column([
+                            ft.Text("High Priority", size=11, color=colors["text_muted"]),
+                            ft.Text(f"{high_cnt} Critical", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.RED_500),
+                        ], spacing=1),
+                    ], spacing=12),
+                    padding=14,
+                    border_radius=10,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                    col={"xs": 12, "sm": 4},
+                ),
+                ft.Container(
+                    content=ft.Row([
+                        ft.Icon(ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, size=24, color=ft.Colors.GREEN_600),
+                        ft.Column([
+                            ft.Text("Requested Value", size=11, color=colors["text_muted"]),
+                            ft.Text(f"₹{total_val:,.2f}", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_600),
+                        ], spacing=1),
+                    ], spacing=12),
+                    padding=14,
+                    border_radius=10,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                    col={"xs": 12, "sm": 4},
+                ),
+            ],
+            spacing=10,
+        )
+
+        if not approvals:
+            empty_state = ft.Container(
+                content=ft.Column(
+                    controls=[
+                        ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE_ROUNDED, size=48, color=ft.Colors.GREEN_500),
+                        ft.Text("All Departmental Approvals Up to Date", size=16, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ft.Text("There are no pending purchase orders, leave requests, or high-value repairs awaiting review.", size=12, color=colors["text_muted"]),
+                    ],
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=8,
+                ),
+                padding=40,
+                alignment=ft.Alignment.CENTER,
+                border_radius=12,
+                bgcolor=colors["surface"],
+                border=ft.Border.all(1, colors["border"]),
+            )
+            return ft.Column([summary_row, filter_chips, ft.Container(height=6), empty_state], spacing=10)
+
+        # Cards list
+        approval_cards = []
+        for app in approvals:
+            a_type = app.get("type", "general")
+            a_id = app.get("id")
+            title = app.get("title", "Request")
+            subtitle = app.get("subtitle", "")
+            req_by = app.get("requested_by", "Staff")
+            prio = app.get("priority", "Medium")
+
+            prio_color = ft.Colors.RED_500 if prio == "High" else (ft.Colors.AMBER_500 if prio == "Medium" else ft.Colors.BLUE_400)
+            icon_map = {
+                "purchase_order": ft.Icons.SHOPPING_BAG_ROUNDED,
+                "fee_refund": ft.Icons.CURRENCY_RUPEE_ROUNDED,
+                "room_change": ft.Icons.SWAP_HORIZ_ROUNDED,
+                "facility_maintenance": ft.Icons.BUILD_ROUNDED,
+                "staff_leave": ft.Icons.BADGE_ROUNDED,
+                "student_leave": ft.Icons.TIME_TO_LEAVE_ROUNDED,
+            }
+
+            card = ft.Container(
+                content=ft.Row(
+                    controls=[
+                        ft.Container(
+                            content=ft.Icon(
+                                icon_map.get(a_type, ft.Icons.CHECKLIST_ROUNDED),
+                                color=prio_color,
+                                size=22,
+                            ),
+                            width=42,
+                            height=42,
+                            border_radius=8,
+                            bgcolor=ft.Colors.with_opacity(0.12, prio_color),
+                            alignment=ft.Alignment.CENTER,
+                        ),
+                        ft.Column(
+                            controls=[
+                                ft.Row([
+                                    ft.Text(title, size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                                    ft.Container(
+                                        content=ft.Text(f"{prio} Priority", size=9.5, weight=ft.FontWeight.BOLD, color=prio_color),
+                                        padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                                        border_radius=4,
+                                        bgcolor=ft.Colors.with_opacity(0.12, prio_color),
+                                    ),
+                                ], spacing=8),
+                                ft.Text(subtitle, size=11, color=colors["text_muted"]),
+                                ft.Text(f"Requester: {req_by}", size=10, color=colors["text_muted"]),
+                            ],
+                            spacing=3,
+                            expand=True,
+                        ),
+                        ft.Row(
+                            controls=[
+                                ft.FilledButton(
+                                    content=ft.Row([ft.Icon(ft.Icons.CHECK_ROUNDED, size=14), ft.Text("Approve", size=11)], spacing=4),
+                                    style=ft.ButtonStyle(
+                                        bgcolor=ft.Colors.GREEN_600,
+                                        color=ft.Colors.WHITE,
+                                        shape=ft.RoundedRectangleBorder(radius=6),
+                                        padding=ft.Padding.symmetric(horizontal=12, vertical=6),
+                                    ),
+                                    on_click=lambda _, it=app: self._open_process_approval_dialog(it, "Approved", colors),
+                                ),
+                                ft.OutlinedButton(
+                                    content=ft.Row([ft.Icon(ft.Icons.CLOSE_ROUNDED, size=14), ft.Text("Reject", size=11)], spacing=4),
+                                    style=ft.ButtonStyle(
+                                        color=ft.Colors.RED_500,
+                                        shape=ft.RoundedRectangleBorder(radius=6),
+                                        padding=ft.Padding.symmetric(horizontal=12, vertical=6),
+                                    ),
+                                    on_click=lambda _, it=app: self._open_process_approval_dialog(it, "Rejected", colors),
+                                ),
+                            ],
+                            spacing=8,
+                        ),
+                    ],
+                    spacing=14,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                padding=14,
+                border_radius=10,
+                bgcolor=colors["surface"],
+                border=ft.Border.all(1, colors["border"]),
+            )
+            approval_cards.append(card)
+
+        return ft.Column([summary_row, filter_chips, ft.Container(height=6), ft.Column(approval_cards, spacing=8)], spacing=8)
+
+    def _open_process_approval_dialog(self, item: dict, decision: str, colors: dict):
+        remarks_field = ft.TextField(
+            label="Decision Remarks / Reason (Optional)",
+            hint_text=f"Reason for {decision.lower()}ing this request...",
+            multiline=True,
+            min_lines=2,
+            max_lines=3,
+            dense=True,
+        )
+
+        def _execute(_):
+            remarks = remarks_field.value.strip() if remarks_field.value else ""
+            success, msg = process_owner_approval(item["type"], item["id"], decision, remarks, actor=self.user)
+            self._close_dialog(dlg)
+            self._show_toast(msg, is_error=not success)
+            if success:
+                self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text(f"Confirm {decision} Request", weight=ft.FontWeight.BOLD),
+            content=ft.Column([
+                ft.Text(f"Are you sure you want to mark this request as {decision.upper()}?"),
+                ft.Text(f"{item.get('title')}", weight=ft.FontWeight.BOLD, size=12),
+                ft.Container(height=6),
+                remarks_field,
+            ], tight=True, spacing=6, width=420),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dialog(dlg)),
+                ft.FilledButton(
+                    f"Confirm {decision}",
+                    style=ft.ButtonStyle(
+                        bgcolor=ft.Colors.GREEN_600 if decision == "Approved" else ft.Colors.RED_600,
+                        color=ft.Colors.WHITE,
+                    ),
+                    on_click=_execute,
+                ),
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+        self._open_dialog(dlg)
+
+    # ── Phase 9: Department Performance Scorecards Tab ────────────────────────
+    def _build_department_scorecards_tab(self, colors: dict) -> ft.Control:
+        try:
+            sc = get_owner_department_scorecards(actor=self.user)
+        except Exception:
+            sc = {}
+
+        tiles = []
+        domains = [
+            ("maintenance", "Facility Maintenance", ft.Icons.HANDYMAN_ROUNDED, ft.Colors.BLUE_600,
+             f"{sc.get('maintenance', {}).get('resolution_rate', 0)}% Resolution Rate",
+             f"Total Tickets: {sc.get('maintenance', {}).get('total_tickets', 0)} | Resolved: {sc.get('maintenance', {}).get('resolved_tickets', 0)}",
+             sc.get('maintenance', {}).get('health_status', 'Good'), "Maintenance"),
+            ("housekeeping", "Housekeeping & Hygiene", ft.Icons.CLEANING_SERVICES_ROUNDED, ft.Colors.CYAN_600,
+             f"{sc.get('housekeeping', {}).get('completion_rate', 0)}% Completion",
+             f"Total Cleaning Tasks: {sc.get('housekeeping', {}).get('total_tasks', 0)}",
+             sc.get('housekeeping', {}).get('health_status', 'Good'), "Task Checklists"),
+            ("mess", "Mess & Dining Operations", ft.Icons.RESTAURANT_ROUNDED, ft.Colors.AMBER_600,
+             f"★ {sc.get('mess', {}).get('average_rating', 4.2)} / 5.0 Rating",
+             f"Active Diets: {sc.get('mess', {}).get('active_special_diets', 0)}",
+             sc.get('mess', {}).get('health_status', 'Good'), "Mess & Dining"),
+            ("accounts", "Accounts & Billing", ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, ft.Colors.GREEN_600,
+             f"{sc.get('accounts', {}).get('collection_efficiency', 0)}% Collection Rate",
+             "Liquidity & Payment Flow",
+             sc.get('accounts', {}).get('health_status', 'Good'), "Financial Management"),
+            ("security", "Security & Gatehouse", ft.Icons.DOOR_SLIDING_ROUNDED, ft.Colors.DEEP_PURPLE_500,
+             f"{sc.get('security', {}).get('today_visitors', 0)} Visitors Today",
+             f"Active Inside: {sc.get('security', {}).get('active_visitors_inside', 0)} | Incidents: {sc.get('security', {}).get('recent_incidents', 0)}",
+             sc.get('security', {}).get('health_status', 'Good'), "Visitor Log"),
+            ("hr", "Human Resources", ft.Icons.BADGE_ROUNDED, ft.Colors.INDIGO_600,
+             f"{sc.get('hr', {}).get('active_staff_strength', 0)} Staff Members",
+             f"On Duty Today: {sc.get('hr', {}).get('on_duty_today', 0)}",
+             sc.get('hr', {}).get('health_status', 'Good'), "Staff Management"),
+            ("reception", "Front Desk & Admissions", ft.Icons.CONTACT_SUPPORT_ROUNDED, ft.Colors.TEAL_600,
+             f"{sc.get('reception', {}).get('pending_enquiries', 0)} Inquiries",
+             f"Undelivered Parcels: {sc.get('reception', {}).get('undelivered_parcels', 0)}",
+             sc.get('reception', {}).get('health_status', 'Good'), "Enquiries"),
+            ("inventory", "Store & Asset Inventory", ft.Icons.INVENTORY_2_ROUNDED, ft.Colors.ORANGE_600,
+             f"{sc.get('inventory', {}).get('low_stock_warnings', 0)} Low Stock Alerts",
+             f"Pending Purchase Orders: {sc.get('inventory', {}).get('pending_purchase_orders', 0)}",
+             sc.get('inventory', {}).get('health_status', 'Good'), "Store Inventory"),
+        ]
+
+        for key, title, icon, accent, metric_str, sub_str, status_str, nav_tgt in domains:
+            stat_color = ft.Colors.GREEN_600 if "Good" in status_str or "Optimal" in status_str or "Excellent" in status_str or "Secure" in status_str else ft.Colors.AMBER_600
+
+            tile = ft.Container(
+                content=ft.Column(
+                    controls=[
+                        ft.Row([
+                            ft.Container(
+                                content=ft.Icon(icon, size=18, color=accent),
+                                width=36,
+                                height=36,
+                                border_radius=8,
+                                bgcolor=ft.Colors.with_opacity(0.12, accent),
+                                alignment=ft.Alignment.CENTER,
+                            ),
+                            ft.Column([
+                                ft.Text(title, size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                                ft.Container(
+                                    content=ft.Text(status_str, size=9, weight=ft.FontWeight.BOLD, color=stat_color),
+                                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                                    border_radius=4,
+                                    bgcolor=ft.Colors.with_opacity(0.12, stat_color),
+                                ),
+                            ], spacing=2, expand=True),
+                        ], spacing=10),
+                        ft.Container(height=4),
+                        ft.Text(metric_str, size=15, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ft.Text(sub_str, size=10, color=colors["text_muted"]),
+                    ],
+                    spacing=3,
+                ),
+                padding=14,
+                border_radius=10,
+                bgcolor=colors["surface"],
+                border=ft.Border.all(1, colors["border"]),
+                col={"xs": 12, "sm": 6, "md": 3},
+                ink=True,
+                on_click=lambda _, tgt=nav_tgt: self.on_navigate(tgt) if self.on_navigate else None,
+            )
+            tiles.append(tile)
+
+        try:
+            rankings = get_department_performance_ranking(actor=self.user)
+        except Exception:
+            rankings = []
+
+        rank_rows = []
+        for idx, rk in enumerate(rankings):
+            sc_val = float(rk.get("score", 0.0))
+            sc_col = ft.Colors.GREEN_600 if sc_val >= 85 else (ft.Colors.AMBER_600 if sc_val >= 65 else ft.Colors.RED_500)
+            rank_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Container(
+                            content=ft.Text(f"#{idx + 1}", size=11, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                            width=28,
+                            height=28,
+                            border_radius=14,
+                            bgcolor=sc_col,
+                            alignment=ft.Alignment.CENTER,
+                        ),
+                        ft.Column([
+                            ft.Text(rk.get("department", ""), size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(rk.get("kpi", ""), size=10.5, color=colors["text_muted"]),
+                        ], spacing=1, expand=True),
+                        ft.Text(f"{sc_val:.1f} / 100", size=12, weight=ft.FontWeight.BOLD, color=sc_col),
+                        ft.Container(
+                            content=ft.Text(rk.get("status", ""), size=9.5, weight=ft.FontWeight.BOLD, color=sc_col),
+                            padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+                            border_radius=6,
+                            bgcolor=ft.Colors.with_opacity(0.12, sc_col),
+                        ),
+                    ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    padding=10,
+                    border_radius=8,
+                    bgcolor=colors["surface_alt"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+            )
+
+        ranking_card = ft.Container(
+            content=ft.Column([
+                ft.Row([
+                    ft.Icon(ft.Icons.LEADERBOARD_ROUNDED, size=18, color=ft.Colors.INDIGO_600),
+                    ft.Text("Live Department Performance Leaderboard (Real Database KPIs)", size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                ], spacing=8),
+                ft.Column(rank_rows, spacing=6) if rank_rows else ft.Text("No ranking metrics available.", size=11, color=colors["text_muted"]),
+            ], spacing=10),
+            padding=14,
+            border_radius=12,
+            bgcolor=colors["surface"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+        return ft.Column([
+            ft.ResponsiveRow(controls=tiles, spacing=10),
+            ft.Container(height=6),
+            ranking_card,
+        ], spacing=8)
+
+    # ── Phase 9: Critical Alerts Card for Dashboard Overview ─────────────────
+    def _build_critical_alerts_card(self, colors: dict, is_dark: bool) -> ft.Control:
+        try:
+            alerts = get_owner_critical_alerts(actor=self.user)
+        except Exception:
+            alerts = []
+
+        if not alerts:
+            return None
+
+        alert_items = []
+        for al in alerts[:3]:
+            cat = al.get("category", "Alert")
+            title = al.get("title", "")
+            desc = al.get("description", "")
+            tgt = al.get("action_target", "Dashboard")
+
+            item = ft.Container(
+                content=ft.Row(
+                    controls=[
+                        ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, color=ft.Colors.AMBER_400, size=18),
+                        ft.Column([
+                            ft.Text(title, size=11.5, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                            ft.Text(desc, size=10, color=ft.Colors.WHITE_70),
+                        ], spacing=1, expand=True),
+                        ft.TextButton(
+                            "Resolve",
+                            style=ft.ButtonStyle(color=ft.Colors.AMBER_300),
+                            on_click=lambda _, t=tgt: self.on_navigate(t) if self.on_navigate else None,
+                        ),
+                    ],
+                    spacing=8,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+                border_radius=6,
+                bgcolor=ft.Colors.with_opacity(0.18, ft.Colors.BLACK),
+            )
+            alert_items.append(item)
+
+        return ft.Container(
+            content=ft.Column(
+                controls=[
+                    ft.Row([
+                        ft.Icon(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, color=ft.Colors.AMBER_400, size=18),
+                        ft.Text(f"Critical Hostel Escalations & Bottlenecks ({len(alerts)} Action Items)", size=12.5, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                    ], spacing=8),
+                    ft.Column(alert_items, spacing=6),
+                ],
+                spacing=8,
+            ),
+            padding=14,
+            border_radius=12,
+            bgcolor=ft.Colors.RED_900 if is_dark else ft.Colors.RED_800,
+            border=ft.Border.all(1.5, ft.Colors.RED_400),
+        )
+
+    # ── Phase 1: 12-Department Command Hub ───────────────────────────────────
+    def _build_department_hub_tab(self, colors: dict, is_dark: bool) -> ft.Control:
+        departments = [
+            (
+                "Executive Administration",
+                "Owner / Executive Suite",
+                "Hostel capital, financial audits, departmental budgets, executive approvals, and strategy.",
+                ft.Icons.WORKSPACE_PREMIUM_ROUNDED,
+                ft.Colors.AMBER_700,
+                "Dashboard",
+                "Executive Desk",
+                "Active • Super Admin",
+            ),
+            (
+                "Chief Warden Administration",
+                "Warden / Admin Office",
+                "Student admissions, room allocations, discipline, night attendance, and hostel rules.",
+                ft.Icons.ADMIN_PANEL_SETTINGS_ROUNDED,
+                ft.Colors.INDIGO_600,
+                "Students",
+                "Open Admin Desk",
+                "Active • 24/7 Watch",
+            ),
+            (
+                "Finance & Accounting",
+                "Accountant / Cashier",
+                "Fee collection, fee receipts, payment reconciliation, vendor vouchers, and ledgers.",
+                ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED,
+                ft.Colors.GREEN_600,
+                "Accountant Desk",
+                "Open Finance Desk",
+                "Active • Verified",
+            ),
+            (
+                "Front Desk & Admissions",
+                "Receptionist Desk",
+                "Visitor check-ins, admission inquiries, student key issuance, and mail/package logs.",
+                ft.Icons.SUPPORT_AGENT_ROUNDED,
+                ft.Colors.PURPLE_600,
+                "Reception Desk",
+                "Open Front Desk",
+                "Active • Shift In-Duty",
+            ),
+            (
+                "Campus Security & Guard",
+                "Security Gate Control",
+                "Student gate passes, entry/exit logs, perimeter watch, night checks, and incident reports.",
+                ft.Icons.SHIELD_ROUNDED,
+                ft.Colors.RED_600,
+                "Security Desk",
+                "Open Gate Control",
+                "Active • Gate Armed",
+            ),
+            (
+                "Facility Maintenance",
+                "Maintenance Supervisor",
+                "Electrical, plumbing, carpentry work orders, asset repair SLAs, and vendor work orders.",
+                ft.Icons.HANDYMAN_ROUNDED,
+                ft.Colors.ORANGE_600,
+                "Maintenance Desk",
+                "Open Maintenance",
+                "Active • On-Call",
+            ),
+            (
+                "Housekeeping & Hygiene",
+                "Housekeeping Manager",
+                "Daily room cleaning, sanitization logs, washroom inspections, and waste disposal.",
+                ft.Icons.CLEANING_SERVICES_ROUNDED,
+                ft.Colors.TEAL_600,
+                "Housekeeping Desk",
+                "Open Housekeeping",
+                "Active • Rostered",
+            ),
+            (
+                "Mess & Food Services",
+                "Mess / Catering Manager",
+                "Weekly meal rosters, kitchen pantry stock, meal attendance, and student dining ratings.",
+                ft.Icons.RESTAURANT_ROUNDED,
+                ft.Colors.CYAN_700,
+                "Mess & Dining",
+                "Open Dining Desk",
+                "Active • In-Service",
+            ),
+            (
+                "Human Resources & Payroll",
+                "HR / Staff Operations",
+                "Staff directory, biometric attendance, duty shifts, leave requests, and payroll generation.",
+                ft.Icons.PEOPLE_ALT_ROUNDED,
+                ft.Colors.BLUE_600,
+                "HR & Payroll",
+                "Open HR Desk",
+                "Active • Staff Rostered",
+            ),
+            (
+                "Store & Material Inventory",
+                "Inventory / Store Keeper",
+                "Hostel consumables, asset catalog, stock threshold alerts, and purchase orders.",
+                ft.Icons.INVENTORY_2_ROUNDED,
+                ft.Colors.AMBER_800,
+                "Inventory & Store",
+                "Open Store Desk",
+                "Active • In-Stock",
+            ),
+            (
+                "Student Resident Portal",
+                "Resident Student Desk",
+                "Bed allocation view, digital fee slips, maintenance complaint logging, and gate pass requests.",
+                ft.Icons.SCHOOL_ROUNDED,
+                ft.Colors.LIGHT_BLUE_700,
+                "Student Portal",
+                "Open Student View",
+                "Active • Self-Service",
+            ),
+            (
+                "Parent / Guardian Portal",
+                "Guardian Oversight",
+                "Student attendance summaries, fee payment records, discipline notices, and leaves.",
+                ft.Icons.FAMILY_RESTROOM_ROUNDED,
+                ft.Colors.DEEP_PURPLE_600,
+                "Parent Portal",
+                "Open Parent View",
+                "Active • Verified",
+            ),
+        ]
+
+        cards = []
+        for name, role_title, desc, icon, accent, nav_route, btn_label, stat in departments:
+            card = ft.Container(
+                content=ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                ft.Container(
+                                    content=ft.Icon(icon, size=20, color=accent),
+                                    width=40,
+                                    height=40,
+                                    border_radius=10,
+                                    bgcolor=ft.Colors.with_opacity(0.12, accent),
+                                    alignment=ft.Alignment.CENTER,
+                                ),
+                                ft.Column(
+                                    controls=[
+                                        ft.Text(name, size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                                        ft.Text(role_title, size=11, weight=ft.FontWeight.W_500, color=accent),
+                                    ],
+                                    spacing=1,
+                                    expand=True,
+                                ),
+                                ft.Container(
+                                    content=ft.Text(stat, size=9.5, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_600),
+                                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                                    border_radius=4,
+                                    bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.GREEN_600),
+                                ),
+                            ],
+                            spacing=10,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
+                        ft.Container(height=4),
+                        ft.Text(desc, size=11, color=colors["text_muted"], max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                        ft.Container(expand=True),
+                        ft.FilledButton(
+                            content=ft.Row([
+                                ft.Text(btn_label, size=11, weight=ft.FontWeight.BOLD),
+                                ft.Icon(ft.Icons.ARROW_FORWARD_ROUNDED, size=14),
+                            ], spacing=4, tight=True),
+                            style=ft.ButtonStyle(
+                                bgcolor=accent,
+                                color=ft.Colors.WHITE,
+                                shape=ft.RoundedRectangleBorder(radius=8),
+                                padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                            ),
+                            on_click=lambda _, r=nav_route: self.on_navigate(r) if self.on_navigate else None,
+                        ),
+                    ],
+                    spacing=6,
+                ),
+                padding=16,
+                border_radius=12,
+                bgcolor=colors["surface"],
+                border=ft.Border.all(1, colors["border"]),
+                col={"xs": 12, "sm": 6, "md": 4},
+                height=185,
+            )
+            cards.append(card)
+
+        info_banner = ft.Container(
+            content=ft.Row([
+                ft.Icon(ft.Icons.HUB_ROUNDED, color=ft.Colors.INDIGO_400, size=20),
+                ft.Text(
+                    "Centralized Executive Department Switching: You can launch and manage any of the 12 specialized departmental workspaces directly without logging out.",
+                    size=11.5,
+                    color=colors["text"],
+                    expand=True,
+                ),
+            ], spacing=10),
+            padding=12,
+            border_radius=8,
+            bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+        return ft.Column([
+            info_banner,
+            ft.Container(height=8),
+            ft.ResponsiveRow(controls=cards, spacing=14),
+        ], spacing=10)
+
+    # ── Phase 2: Enterprise User & Access Management Tab ─────────────────────
+    def _build_user_management_tab(self, colors: dict, is_dark: bool) -> ft.Control:
+        search_field = ft.TextField(
+            hint_text="Search staff by username, name, or phone...",
+            prefix_icon=ft.Icons.SEARCH_ROUNDED,
+            dense=True,
+            expand=True,
+            text_size=12,
+        )
+
+        role_filter_dropdown = ft.Dropdown(
+            label="Role Filter",
+            value="All Roles",
+            options=[
+                ft.dropdown.Option("All Roles"),
+                ft.dropdown.Option("admin", "Admin / Chief Warden"),
+                ft.dropdown.Option("accountant", "Accountant"),
+                ft.dropdown.Option("receptionist", "Receptionist"),
+                ft.dropdown.Option("guard", "Security Guard"),
+                ft.dropdown.Option("maint_supervisor", "Maintenance Supervisor"),
+                ft.dropdown.Option("housekeeping", "Housekeeping Manager"),
+                ft.dropdown.Option("mess_manager", "Mess Manager"),
+                ft.dropdown.Option("hr_manager", "HR Manager"),
+                ft.dropdown.Option("inventory", "Inventory Manager"),
+                ft.dropdown.Option("student", "Student"),
+                ft.dropdown.Option("parent", "Parent"),
+            ],
+            dense=True,
+            width=220,
+        )
+
+        user_table_container = ft.Column(spacing=8)
+
+        def _refresh_user_list():
+            r_val = role_filter_dropdown.value
+            r_filter = None if r_val in (None, "All Roles") else r_val
+            s_val = search_field.value or ""
+            users = get_all_system_users(role_filter=r_filter, search_term=s_val, actor=self.user)
+
+            if not users:
+                user_table_container.controls = [
+                    ft.Container(
+                        content=ft.Column([
+                            ft.Icon(ft.Icons.PERSON_OFF_ROUNDED, size=40, color=colors["text_muted"]),
+                            ft.Text("No accounts found matching search filters.", size=13, color=colors["text_muted"]),
+                        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=6),
+                        padding=40,
+                        alignment=ft.Alignment.CENTER,
+                    )
+                ]
+            else:
+                user_cards = []
+                for u in users:
+                    u_id = u["id"]
+                    u_name = u["username"]
+                    u_fullname = u["full_name"]
+                    u_role = u["role"]
+                    u_phone = u["phone"]
+                    u_active = u["is_active"]
+
+                    status_color = ft.Colors.GREEN_600 if u_active else ft.Colors.RED_500
+                    status_text = "Active" if u_active else "Suspended"
+
+                    role_color_map = {
+                        "owner": ft.Colors.AMBER_700,
+                        "admin": ft.Colors.INDIGO_600,
+                        "accountant": ft.Colors.GREEN_600,
+                        "receptionist": ft.Colors.PURPLE_600,
+                        "guard": ft.Colors.RED_600,
+                        "maint_supervisor": ft.Colors.ORANGE_600,
+                        "housekeeping": ft.Colors.TEAL_600,
+                        "mess_manager": ft.Colors.CYAN_700,
+                        "hr_manager": ft.Colors.BLUE_600,
+                        "inventory": ft.Colors.AMBER_800,
+                        "student": ft.Colors.LIGHT_BLUE_700,
+                        "parent": ft.Colors.DEEP_PURPLE_600,
+                    }
+                    r_col = role_color_map.get(u_role, ft.Colors.GREY_600)
+
+                    row_card = ft.Container(
+                        content=ft.Row(
+                            controls=[
+                                ft.Container(
+                                    content=ft.Text(str(u_id), size=11, weight=ft.FontWeight.BOLD, color=colors["text_muted"]),
+                                    width=32,
+                                ),
+                                ft.Column(
+                                    controls=[
+                                        ft.Text(u_fullname, size=12.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                                        ft.Text(f"@{u_name} • Phone: {u_phone}", size=11, color=colors["text_muted"]),
+                                    ],
+                                    spacing=2,
+                                    expand=True,
+                                ),
+                                ft.Container(
+                                    content=ft.Text(u_role.upper(), size=9.5, weight=ft.FontWeight.BOLD, color=r_col),
+                                    padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+                                    border_radius=4,
+                                    bgcolor=ft.Colors.with_opacity(0.12, r_col),
+                                ),
+                                ft.Container(
+                                    content=ft.Text(status_text, size=9.5, weight=ft.FontWeight.BOLD, color=status_color),
+                                    padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+                                    border_radius=4,
+                                    bgcolor=ft.Colors.with_opacity(0.12, status_color),
+                                ),
+                                ft.Row([
+                                    ft.IconButton(
+                                        icon=ft.Icons.BLOCK_ROUNDED if u_active else ft.Icons.CHECK_CIRCLE_ROUNDED,
+                                        icon_color=ft.Colors.AMBER_700 if u_active else ft.Colors.GREEN_600,
+                                        tooltip="Suspend Account" if u_active else "Activate Account",
+                                        icon_size=18,
+                                        on_click=lambda _, uid=u_id, act=u_active: self._toggle_user_status(uid, act, _refresh_user_list),
+                                    ),
+                                    ft.IconButton(
+                                        icon=ft.Icons.LOCK_RESET_ROUNDED,
+                                        icon_color=ft.Colors.BLUE_600,
+                                        tooltip="Reset Password",
+                                        icon_size=18,
+                                        on_click=lambda _, uid=u_id, uname=u_name: self._open_reset_password_dialog(uid, uname, colors),
+                                    ),
+                                ], spacing=2),
+                            ],
+                            spacing=10,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
+                        padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+                        border_radius=8,
+                        bgcolor=colors["surface"],
+                        border=ft.Border.all(1, colors["border"]),
+                    )
+                    user_cards.append(row_card)
+                user_table_container.controls = user_cards
+            if self.app_page:
+                self.app_page.update()
+
+        search_field.on_submit = lambda _: _refresh_user_list()
+        role_filter_dropdown.on_change = lambda _: _refresh_user_list()
+
+        btn_search = ft.FilledButton(
+            content=ft.Row([ft.Icon(ft.Icons.SEARCH_ROUNDED, size=14), ft.Text("Filter", size=11)], spacing=4),
+            style=ft.ButtonStyle(
+                bgcolor=ft.Colors.INDIGO_600,
+                color=ft.Colors.WHITE,
+                shape=ft.RoundedRectangleBorder(radius=6),
+            ),
+            on_click=lambda _: _refresh_user_list(),
+        )
+
+        btn_add_staff = ft.FilledButton(
+            content=ft.Row([ft.Icon(ft.Icons.PERSON_ADD_ROUNDED, size=15), ft.Text("Onboard New Staff", size=11, weight=ft.FontWeight.BOLD)], spacing=5),
+            style=ft.ButtonStyle(
+                bgcolor=ft.Colors.GREEN_600,
+                color=ft.Colors.WHITE,
+                shape=ft.RoundedRectangleBorder(radius=6),
+            ),
+            on_click=lambda _: self._open_add_staff_dialog(colors, _refresh_user_list),
+        )
+
+        controls_row = ft.Row([
+            search_field,
+            role_filter_dropdown,
+            btn_search,
+            btn_add_staff,
+        ], spacing=10)
+
+        _refresh_user_list()
+
+        return ft.Column([
+            controls_row,
+            ft.Container(height=6),
+            user_table_container,
+        ], spacing=10)
+
+    def _toggle_user_status(self, user_id: int, current_active: bool, refresh_cb):
+        ok, msg = toggle_user_active_status(user_id=user_id, actor=self.user)
+        if self.app_page:
+            self.app_page.snack_bar = ft.SnackBar(
+                content=ft.Text(msg, color=ft.Colors.WHITE),
+                bgcolor=ft.Colors.GREEN_700 if ok else ft.Colors.RED_700,
+                open=True,
+            )
+        refresh_cb()
+
+    def _open_reset_password_dialog(self, user_id: int, username: str, colors: dict):
+        new_pass_field = ft.TextField(
+            label="New Secure Password",
+            password=True,
+            can_reveal_password=True,
+            dense=True,
+            text_size=12,
+        )
+
+        def _do_reset(_):
+            new_pwd = new_pass_field.value or ""
+            if len(new_pwd) < 6:
+                if self.app_page:
+                    self.app_page.snack_bar = ft.SnackBar(ft.Text("Password must be at least 6 characters.", color=ft.Colors.WHITE), bgcolor=ft.Colors.RED_700, open=True)
+                    self.app_page.update()
+                return
+            ok, msg = admin_reset_user_password(user_id=user_id, new_password=new_pwd, actor=self.user)
+            if self.app_page:
+                dlg.open = False
+                self.app_page.snack_bar = ft.SnackBar(
+                    content=ft.Text(msg, color=ft.Colors.WHITE),
+                    bgcolor=ft.Colors.GREEN_700 if ok else ft.Colors.RED_700,
+                    open=True,
+                )
+                self.app_page.update()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text(f"Reset Password for @{username}", size=14, weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                content=ft.Column([
+                    ft.Text("Assign a new temporary password for this user. System audit trail will log this reset without exposing the password.", size=11, color=colors["text_muted"]),
+                    new_pass_field,
+                ], spacing=10, tight=True),
+                width=380,
+            ),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: setattr(dlg, "open", False) or self.app_page.update()),
+                ft.FilledButton("Confirm Reset", on_click=_do_reset, style=ft.ButtonStyle(bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE)),
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+        if self.app_page:
+            self.app_page.dialog = dlg
+            dlg.open = True
+            self.app_page.update()
+
+    def _open_add_staff_dialog(self, colors: dict, refresh_cb):
+        uname_field = ft.TextField(label="Username", dense=True, text_size=12)
+        name_field = ft.TextField(label="Full Name", dense=True, text_size=12)
+        role_dropdown = ft.Dropdown(
+            label="Department Role",
+            value="admin",
+            options=[
+                ft.dropdown.Option("admin", "Admin / Chief Warden"),
+                ft.dropdown.Option("accountant", "Accountant"),
+                ft.dropdown.Option("receptionist", "Receptionist"),
+                ft.dropdown.Option("guard", "Security Guard"),
+                ft.dropdown.Option("maint_supervisor", "Maintenance Supervisor"),
+                ft.dropdown.Option("housekeeping", "Housekeeping Manager"),
+                ft.dropdown.Option("mess_manager", "Mess Manager"),
+                ft.dropdown.Option("hr_manager", "HR Manager"),
+                ft.dropdown.Option("inventory", "Inventory Manager"),
+            ],
+            dense=True,
+        )
+        phone_field = ft.TextField(label="Phone Number (10 Digits)", dense=True, text_size=12)
+        email_field = ft.TextField(label="Email Address (Optional)", dense=True, text_size=12)
+        pass_field = ft.TextField(label="Initial Password", password=True, can_reveal_password=True, dense=True, text_size=12)
+
+        def _do_create(_):
+            ok, msg = create_staff_account(
+                username=uname_field.value or "",
+                full_name=name_field.value or "",
+                role=role_dropdown.value or "admin",
+                phone=phone_field.value or "",
+                email=email_field.value or "",
+                password=pass_field.value or "",
+                actor=self.user,
+            )
+            if self.app_page:
+                if ok:
+                    dlg.open = False
+                    refresh_cb()
+                self.app_page.snack_bar = ft.SnackBar(
+                    content=ft.Text(msg, color=ft.Colors.WHITE),
+                    bgcolor=ft.Colors.GREEN_700 if ok else ft.Colors.RED_700,
+                    open=True,
+                )
+                self.app_page.update()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Onboard New Hostel Staff Member", size=14, weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                content=ft.Column([
+                    uname_field,
+                    name_field,
+                    role_dropdown,
+                    phone_field,
+                    email_field,
+                    pass_field,
+                ], spacing=8, tight=True),
+                width=420,
+            ),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: setattr(dlg, "open", False) or self.app_page.update()),
+                ft.FilledButton("Create Account", on_click=_do_create, style=ft.ButtonStyle(bgcolor=ft.Colors.GREEN_600, color=ft.Colors.WHITE)),
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+        if self.app_page:
+            self.app_page.dialog = dlg
+            dlg.open = True
+            self.app_page.update()
+
+    # ── Phase 3: Emergency & Incident Command Tab ────────────────────────────
+    def _build_emergency_command_tab(self, colors: dict, is_dark: bool) -> ft.Control:
+        level_dropdown = ft.Dropdown(
+            label="Severity Level",
+            value="Critical",
+            options=[
+                ft.dropdown.Option("High", "High Severity"),
+                ft.dropdown.Option("Critical", "Critical Emergency"),
+            ],
+            dense=True,
+            width=180,
+        )
+
+        incident_dropdown = ft.Dropdown(
+            label="Incident Category",
+            value="Medical Emergency",
+            options=[
+                ft.dropdown.Option("Medical Emergency"),
+                ft.dropdown.Option("Fire Incident"),
+                ft.dropdown.Option("Electrical Hazard"),
+                ft.dropdown.Option("Security Alert"),
+                ft.dropdown.Option("Infrastructure Breakdown"),
+                ft.dropdown.Option("General Emergency Alert"),
+            ],
+            dense=True,
+            width=240,
+        )
+
+        message_field = ft.TextField(
+            label="Emergency Broadcast Message",
+            hint_text="Enter critical incident instructions for all staff and residents...",
+            multiline=True,
+            min_lines=2,
+            max_lines=3,
+            dense=True,
+            expand=True,
+        )
+
+        active_alerts_col = ft.Column(spacing=6)
+
+        def _refresh_alerts():
+            alerts = get_active_emergency_alerts(limit=8, actor=self.user)
+            if not alerts:
+                active_alerts_col.controls = [
+                    ft.Container(
+                        content=ft.Text("No active emergency alerts recorded. Campus status is normal.", size=12, color=colors["text_muted"]),
+                        padding=12,
+                    )
+                ]
+            else:
+                items = []
+                for a in alerts:
+                    sev = a.get("severity", "High")
+                    sev_col = ft.Colors.RED_500 if sev == "Critical" else ft.Colors.ORANGE_500
+                    items.append(
+                        ft.Container(
+                            content=ft.Row([
+                                ft.Icon(ft.Icons.WARNING_ROUNDED, color=sev_col, size=18),
+                                ft.Column([
+                                    ft.Row([
+                                        ft.Text(a.get("incident_type", "Emergency"), size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                                        ft.Container(
+                                            content=ft.Text(sev.upper(), size=9, weight=ft.FontWeight.BOLD, color=sev_col),
+                                            padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                                            border_radius=4,
+                                            bgcolor=ft.Colors.with_opacity(0.12, sev_col),
+                                        ),
+                                    ], spacing=6),
+                                    ft.Text(a.get("message", ""), size=11, color=colors["text"]),
+                                    ft.Text(f"Logged by: {a.get('logged_by_name', 'System')} • {a.get('created_at', '')}", size=9.5, color=colors["text_muted"]),
+                                ], spacing=2, expand=True),
+                            ], spacing=10),
+                            padding=10,
+                            border_radius=8,
+                            bgcolor=colors["surface"],
+                            border=ft.Border.all(1, colors["border"]),
+                        )
+                    )
+                active_alerts_col.controls = items
+            if self.app_page:
+                self.app_page.update()
+
+        def _trigger_broadcast(_):
+            msg = message_field.value or ""
+            if not msg.strip():
+                if self.app_page:
+                    self.app_page.snack_bar = ft.SnackBar(ft.Text("Broadcast message cannot be empty.", color=ft.Colors.WHITE), bgcolor=ft.Colors.RED_700, open=True)
+                    self.app_page.update()
+                return
+            ok, res_msg = trigger_emergency_broadcast(
+                incident_type=incident_dropdown.value or "General Alert",
+                location="Hostel Campus",
+                description=msg.strip(),
+                severity=level_dropdown.value or "Critical",
+                actor=self.user,
+            )
+            if self.app_page:
+                self.app_page.snack_bar = ft.SnackBar(
+                    content=ft.Text(res_msg, color=ft.Colors.WHITE),
+                    bgcolor=ft.Colors.GREEN_700 if ok else ft.Colors.RED_700,
+                    open=True,
+                )
+            message_field.value = ""
+            _refresh_alerts()
+
+        btn_broadcast = ft.FilledButton(
+            content=ft.Row([ft.Icon(ft.Icons.CAMPAIGN_ROUNDED, size=16), ft.Text("Broadcast Emergency Alert", size=11, weight=ft.FontWeight.BOLD)], spacing=6),
+            style=ft.ButtonStyle(
+                bgcolor=ft.Colors.RED_700,
+                color=ft.Colors.WHITE,
+                shape=ft.RoundedRectangleBorder(radius=8),
+                padding=ft.Padding.symmetric(horizontal=14, vertical=10),
+            ),
+            on_click=_trigger_broadcast,
+        )
+
+        dispatch_card = ft.Container(
+            content=ft.Column([
+                ft.Row([
+                    ft.Icon(ft.Icons.REPORT_PROBLEM_ROUNDED, color=ft.Colors.RED_500, size=20),
+                    ft.Text("Live Emergency Dispatch & Notification Broadcast", size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                ], spacing=8),
+                ft.Text("Dispatches high-priority system alerts and SMS push notifications immediately to warden, guards, and resident students.", size=11, color=colors["text_muted"]),
+                ft.Row([level_dropdown, incident_dropdown], spacing=10),
+                message_field,
+                btn_broadcast,
+            ], spacing=10),
+            padding=16,
+            border_radius=10,
+            bgcolor=colors["surface"],
+            border=ft.Border.all(1.5, ft.Colors.RED_400),
+        )
+
+        directory_card = ft.Container(
+            content=ft.Column([
+                ft.Row([
+                    ft.Icon(ft.Icons.LOCAL_PHONE_ROUNDED, color=ft.Colors.INDIGO_500, size=18),
+                    ft.Text("Rapid Emergency Response Directory", size=12.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                ], spacing=8),
+                ft.Row([
+                    ft.Text("• Chief Warden Desk: +91 98765 43210\n• Main Security Gate: +91 98765 43211", size=11, color=colors["text_muted"]),
+                    ft.Text("• Campus Medical Room: +91 98765 43212\n• Facility Maintenance: +91 98765 43213", size=11, color=colors["text_muted"]),
+                    ft.Text("• Local Police Station: 100 / 112\n• Fire Emergency Services: 101", size=11, color=colors["text_muted"]),
+                ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ], spacing=8),
+            padding=14,
+            border_radius=10,
+            bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+        _refresh_alerts()
+
+        return ft.Column([
+            dispatch_card,
+            directory_card,
+            ft.Text("Recent Emergency & Crisis Incident Logs", size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+            active_alerts_col,
+        ], spacing=12)
+
+    # ── Phase 4: Universal ERP Search & Intelligence Tab ─────────────────────
+    def _build_global_search_tab(self, colors: dict, is_dark: bool) -> ft.Control:
+        search_input = ft.TextField(
+            hint_text="Search by student name, room number, staff account, complaint issue, or inventory item...",
+            prefix_icon=ft.Icons.SEARCH_ROUNDED,
+            dense=True,
+            expand=True,
+            text_size=12,
+        )
+
+        results_col = ft.Column(spacing=10)
+
+        def _execute_search():
+            q = search_input.value or ""
+            if not q.strip() or len(q.strip()) < 2:
+                results_col.controls = [
+                    ft.Container(
+                        content=ft.Text("Enter at least 2 characters to perform global cross-system search.", size=12, color=colors["text_muted"]),
+                        padding=20,
+                    )
+                ]
+                if self.app_page:
+                    self.app_page.update()
+                return
+
+            res = execute_global_erp_search(search_query=q.strip(), actor=self.user)
+            total = res.get("total_matches", 0)
+
+            sections = [
+                ft.Row([
+                    ft.Icon(ft.Icons.SAVED_SEARCH_ROUNDED, color=ft.Colors.INDIGO_600, size=20),
+                    ft.Text(f"Found {total} matches across Hostel ERP for '{q}'", size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                ], spacing=8)
+            ]
+
+            def _build_category_box(title, icon, items, render_item_fn):
+                if not items:
+                    return None
+                return ft.Container(
+                    content=ft.Column([
+                        ft.Row([
+                            ft.Icon(icon, size=16, color=ft.Colors.INDIGO_600),
+                            ft.Text(f"{title} ({len(items)})", size=12.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ], spacing=6),
+                        ft.Column([render_item_fn(it) for it in items], spacing=6),
+                    ], spacing=8),
+                    padding=14,
+                    border_radius=10,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+
+            # 1. Students
+            box_stu = _build_category_box(
+                "Students",
+                ft.Icons.SCHOOL_ROUNDED,
+                res.get("students", []),
+                lambda s: ft.Row([
+                    ft.Text(s["name"], size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(f"ID: {s['code']} • Room: {s['room']} • Course: {s['course']}", size=11, color=colors["text_muted"], expand=True),
+                    ft.Text(s["status"], size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_600 if s["status"] == "Active" else ft.Colors.ORANGE_600),
+                ], spacing=10),
+            )
+            if box_stu: sections.append(box_stu)
+
+            # 2. Staff
+            box_staff = _build_category_box(
+                "Hostel Staff & Users",
+                ft.Icons.BADGE_ROUNDED,
+                res.get("staff", []),
+                lambda u: ft.Row([
+                    ft.Text(u["name"], size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(f"@{u['username']} • Role: {u['role'].upper()} • Phone: {u['phone']}", size=11, color=colors["text_muted"], expand=True),
+                    ft.Text("Active" if u["active"] else "Suspended", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_600 if u["active"] else ft.Colors.RED_500),
+                ], spacing=10),
+            )
+            if box_staff: sections.append(box_staff)
+
+            # 3. Rooms
+            box_rooms = _build_category_box(
+                "Rooms & Accommodations",
+                ft.Icons.MEETING_ROOM_ROUNDED,
+                res.get("rooms", []),
+                lambda r: ft.Row([
+                    ft.Text(f"Room {r['room_number']}", size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(f"Type: {r['type']} • Capacity: {r['capacity']} beds • Occupied: {r['occupied']}", size=11, color=colors["text_muted"], expand=True),
+                    ft.Text(r["status"], size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_600),
+                ], spacing=10),
+            )
+            if box_rooms: sections.append(box_rooms)
+
+            # 4. Complaints
+            box_comp = _build_category_box(
+                "Complaints & Work Requests",
+                ft.Icons.REPORT_ROUNDED,
+                res.get("complaints", []),
+                lambda c: ft.Row([
+                    ft.Text(c["category"], size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(f"{c['desc']} (By {c['student']})", size=11, color=colors["text_muted"], expand=True),
+                    ft.Text(f"{c['priority']} • {c['status']}", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.AMBER_700),
+                ], spacing=10),
+            )
+            if box_comp: sections.append(box_comp)
+
+            # 5. Inventory
+            box_inv = _build_category_box(
+                "Store Inventory & Consumables",
+                ft.Icons.INVENTORY_2_ROUNDED,
+                res.get("inventory", []),
+                lambda i: ft.Row([
+                    ft.Text(i["name"], size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(f"Code: {i['code']} • On Hand: {i['qty']} • Cost: {i['cost']}", size=11, color=colors["text_muted"], expand=True),
+                ], spacing=10),
+            )
+            if box_inv: sections.append(box_inv)
+
+            # 6. Visitors
+            box_vis = _build_category_box(
+                "Campus Visitor Logs",
+                ft.Icons.CO_PRESENT_ROUNDED,
+                res.get("visitors", []),
+                lambda v: ft.Row([
+                    ft.Text(v["name"], size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(f"Purpose: {v['purpose']} • Vehicle: {v['vehicle']} • Entry: {v['entry']}", size=11, color=colors["text_muted"], expand=True),
+                    ft.Text(v["status"], size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_600),
+                ], spacing=10),
+            )
+            if box_vis: sections.append(box_vis)
+
+            if total == 0:
+                sections.append(
+                    ft.Container(
+                        content=ft.Text(f"No records found matching '{q}'. Try a different search query.", size=12, color=colors["text_muted"]),
+                        padding=20,
+                    )
+                )
+
+            results_col.controls = sections
+            if self.app_page:
+                self.app_page.update()
+
+        search_input.on_submit = lambda _: _execute_search()
+
+        btn_search = ft.FilledButton(
+            content=ft.Row([ft.Icon(ft.Icons.SEARCH_ROUNDED, size=15), ft.Text("Search ERP", size=11, weight=ft.FontWeight.BOLD)], spacing=5),
+            style=ft.ButtonStyle(
+                bgcolor=ft.Colors.INDIGO_600,
+                color=ft.Colors.WHITE,
+                shape=ft.RoundedRectangleBorder(radius=6),
+                padding=ft.Padding.symmetric(horizontal=16, vertical=10),
+            ),
+            on_click=lambda _: _execute_search(),
+        )
+
+        return ft.Column([
+            ft.Row([search_input, btn_search], spacing=10),
+            ft.Container(height=8),
+            results_col,
+        ], spacing=10)
+
+    # ── Phase 4 Financial Intelligence Dialogs ─────────────────────────────────
+    def _open_owner_forecast_pnl_dialog(self, colors: dict):
+        try:
+            fc = get_financial_forecasting(months_ahead=3, actor=self.user)
+            pnl = get_monthly_profit_and_loss(actor=self.user)
+        except Exception as e:
+            self._show_toast(f"Failed loading forecast: {e}", is_error=True)
+            return
+
+        fc_rows = [
+            ft.Container(
+                content=ft.Row([
+                    ft.Text(f["month"], size=11.5, weight=ft.FontWeight.BOLD, width=115, color=colors["text"]),
+                    ft.Text(f"Rev: ₹{f['projected_revenue']:,.0f}", size=11, color=ft.Colors.GREEN_600, width=115),
+                    ft.Text(f"Exp: ₹{f['projected_expenses']:,.0f}", size=11, color=ft.Colors.AMBER_700, width=115),
+                    ft.Text(f"Net: ₹{f['projected_net_cashflow']:,.0f} ({f['margin_pct']}%)", size=11, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_600, expand=True),
+                ], spacing=8),
+                padding=8,
+                border_radius=6,
+                bgcolor=colors["surface_alt"],
+            )
+            for f in fc.get("forecast_months", [])
+        ]
+        pnl_rows = [
+            ft.Container(
+                content=ft.Row([
+                    ft.Text(p["month"], size=11.5, weight=ft.FontWeight.BOLD, width=85, color=colors["text"]),
+                    ft.Text(f"Rev: ₹{p['revenue']:,.0f}", size=11, color=ft.Colors.GREEN_600, width=110),
+                    ft.Text(f"Exp: ₹{p['expenses']:,.0f}", size=11, color=ft.Colors.AMBER_700, width=110),
+                    ft.Text(f"Net: ₹{p['net_profit']:,.0f} ({p['margin_pct']}%)", size=11, weight=ft.FontWeight.BOLD,
+                            color=ft.Colors.GREEN_600 if p["net_profit"] >= 0 else ft.Colors.RED_500, expand=True),
+                ], spacing=8),
+                padding=8,
+                border_radius=6,
+                bgcolor=colors["surface_alt"],
+            )
+            for p in pnl[-6:]
+        ]
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Executive Financial Forecasting & Monthly P&L", size=15, weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                content=ft.Column([
+                    ft.Text(f"Active Residents: {fc.get('active_residents', 0)} | Est. Monthly Revenue Base: ₹{fc.get('base_monthly_revenue', 0):,.0f}", size=11, color=colors["text_muted"]),
+                    ft.Text("3-Month Cash Flow Forecast (95% collection assumption, 2% inflation):", size=12, weight=ft.FontWeight.BOLD),
+                    ft.Column(fc_rows, spacing=4),
+                    ft.Divider(height=8),
+                    ft.Text("Historical Monthly Profit & Loss Ledger:", size=12, weight=ft.FontWeight.BOLD),
+                    ft.Column(pnl_rows, spacing=4) if pnl_rows else ft.Text("No monthly P&L transactions yet.", size=11, color=colors["text_muted"]),
+                ], spacing=8, scroll=ft.ScrollMode.AUTO),
+                width=540,
+                height=380,
+            ),
+            actions=[ft.TextButton("Close", on_click=lambda _: self._close_dialog(dlg))],
+        )
+        self._open_dialog(dlg)
+
+    def _open_owner_budget_vs_actual_dialog(self, colors: dict):
+        try:
+            bva = get_budget_vs_actual_analysis(actor=self.user)
+        except Exception as e:
+            self._show_toast(f"Failed loading budget variance: {e}", is_error=True)
+            return
+
+        items = [
+            ft.Container(
+                content=ft.Column([
+                    ft.Row([
+                        ft.Text(row["category"], size=11.5, weight=ft.FontWeight.BOLD, color=colors["text"], expand=True),
+                        ft.Text(f"Budget: ₹{row['budget']:,.0f} | Actual: ₹{row['actual']:,.0f}", size=10.5, color=colors["text_muted"]),
+                        ft.Container(
+                            content=ft.Text(row["status"], size=9.5, weight=ft.FontWeight.BOLD,
+                                            color=ft.Colors.RED_500 if row["status"] == "Over Budget" else ft.Colors.GREEN_600),
+                            padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                            border_radius=4,
+                            bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.RED_500 if row["status"] == "Over Budget" else ft.Colors.GREEN_600),
+                        ),
+                    ], spacing=6),
+                    ft.ProgressBar(value=min(1.0, row.get("utilization_pct", 0) / 100.0),
+                                   color=ft.Colors.RED_500 if row["status"] == "Over Budget" else ft.Colors.INDIGO_600,
+                                   bgcolor=colors["surface"], height=5, border_radius=3),
+                ], spacing=4),
+                padding=8,
+                border_radius=8,
+                bgcolor=colors["surface_alt"],
+            )
+            for row in bva.get("analysis", [])
+        ]
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Department Budget vs. Actual Expense Variance", size=15, weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                content=ft.Column([
+                    ft.Text(f"Total Budget: ₹{bva.get('total_budget', 0):,.0f} | Actual Spent: ₹{bva.get('total_actual', 0):,.0f} | Variance: ₹{bva.get('total_variance', 0):,.0f}", size=11, weight=ft.FontWeight.BOLD, color=colors["accent"]),
+                    ft.Column(items, spacing=6),
+                ], spacing=8, scroll=ft.ScrollMode.AUTO),
+                width=540,
+                height=380,
+            ),
+            actions=[ft.TextButton("Close", on_click=lambda _: self._close_dialog(dlg))],
+        )
+        self._open_dialog(dlg)
+
+    def _open_owner_smart_alerts_dialog(self, colors: dict):
+        try:
+            alerts = get_smart_unusual_expense_alerts(actor=self.user)
+        except Exception as e:
+            self._show_toast(f"Failed checking smart alerts: {e}", is_error=True)
+            return
+
+        rows = [
+            ft.Container(
+                content=ft.Row([
+                    ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, color=ft.Colors.RED_500 if a["severity"] == "High" else ft.Colors.AMBER_600, size=20),
+                    ft.Column([
+                        ft.Text(f"{a['title']} ({a['category']})", size=11.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ft.Text(f"Paid to: {a['paid_to']} • {a['expense_date']} • {a['reason']}", size=10, color=colors["text_muted"]),
+                    ], spacing=1, expand=True),
+                    ft.Text(f"₹{a['amount']:,.0f}", size=12, weight=ft.FontWeight.BOLD, color=ft.Colors.RED_500),
+                ], spacing=8),
+                padding=8,
+                border_radius=8,
+                bgcolor=colors["surface_alt"],
+            )
+            for a in alerts
+        ]
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Smart Unusual Expense Anomaly Alerts", size=15, weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                content=ft.Column(
+                    rows if rows else [ft.Text("No unusual expense threshold breaches detected.", size=12, color=colors["text_muted"])],
+                    spacing=6,
+                    scroll=ft.ScrollMode.AUTO,
+                ),
+                width=520,
+                height=340,
+            ),
+            actions=[ft.TextButton("Close", on_click=lambda _: self._close_dialog(dlg))],
+        )
+        self._open_dialog(dlg)
+
+    def _open_owner_recon_refunds_dialog(self, colors: dict):
+        try:
+            refunds = get_fee_refund_requests(actor=self.user)
+            recons = get_bank_reconciliation_history(actor=self.user)
+        except Exception as e:
+            self._show_toast(f"Failed loading reconciliation data: {e}", is_error=True)
+            return
+
+        bank_field = ft.TextField(label="Current Bank Statement Balance (₹)", value="0", dense=True, expand=True)
+        cash_field = ft.TextField(label="Physical Cash Counter Balance (₹)", value="0", dense=True, expand=True)
+
+        def _do_recon(_):
+            try:
+                b_val = float(bank_field.value or 0)
+                c_val = float(cash_field.value or 0)
+            except ValueError:
+                self._show_toast("Enter valid numeric bank and cash balances.", is_error=True)
+                return
+            res = reconcile_bank_and_cash(self.user, b_val, c_val, "Owner verification audit")
+            self._close_dialog(dlg)
+            if res.get("success"):
+                self._show_toast(f"Reconciliation logged: {res['status']} (Variance: ₹{res['variance']:,.0f})")
+            else:
+                self._show_toast(res.get("error", "Reconciliation failed"), is_error=True)
+
+        ref_controls = [
+            ft.Container(
+                content=ft.Row([
+                    ft.Column([
+                        ft.Text(f"{r['student_name']} ({r['student_code']}) • ₹{r['amount']:,.0f}", size=11, weight=ft.FontWeight.BOLD),
+                        ft.Text(f"Reason: {r['reason']} • {r['status']}", size=9.5, color=colors["text_muted"]),
+                    ], expand=True),
+                    ft.TextButton("Review in Approvals", on_click=lambda _: (self._close_dialog(dlg), self.on_navigate("Approvals Centre") if self.on_navigate else None)),
+                ]),
+                padding=6,
+                border_radius=6,
+                bgcolor=colors["surface_alt"],
+            )
+            for r in refunds[:6]
+        ]
+        recon_controls = [
+            ft.Container(
+                content=ft.Row([
+                    ft.Text(rc["date"], size=10.5, width=85),
+                    ft.Text(f"Bank: ₹{rc['bank_balance']:,.0f}", size=10.5, width=110),
+                    ft.Text(f"Book: ₹{rc['cash_book_balance']:,.0f}", size=10.5, width=110),
+                    ft.Text(f"{rc['status']} (₹{rc['difference']:,.0f})", size=10.5, weight=ft.FontWeight.BOLD,
+                            color=ft.Colors.GREEN_600 if rc["status"] == "Balanced" else ft.Colors.AMBER_700, expand=True),
+                ], spacing=6),
+                padding=6,
+                border_radius=6,
+                bgcolor=colors["surface_alt"],
+            )
+            for rc in recons[:5]
+        ]
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Bank Reconciliation & Fee Refund Monitoring", size=15, weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                content=ft.Column([
+                    ft.Text("Quick Bank vs Cash-Book Audit:", size=12, weight=ft.FontWeight.BOLD),
+                    ft.Row([bank_field, cash_field], spacing=8),
+                    ft.FilledButton("Run Reconciliation Audit", on_click=_do_recon),
+                    ft.Divider(height=8),
+                    ft.Text(f"Recent Reconciliation Logs ({len(recons)}):", size=11.5, weight=ft.FontWeight.BOLD),
+                    ft.Column(recon_controls if recon_controls else [ft.Text("No reconciliation logs yet.", size=10.5, color=colors["text_muted"])], spacing=4),
+                    ft.Divider(height=8),
+                    ft.Text(f"Fee Refund Requests ({len(refunds)}):", size=11.5, weight=ft.FontWeight.BOLD),
+                    ft.Column(ref_controls if ref_controls else [ft.Text("No refund requests registered.", size=10.5, color=colors["text_muted"])], spacing=4),
+                ], spacing=6, scroll=ft.ScrollMode.AUTO),
+                width=560,
+                height=410,
+            ),
+            actions=[ft.TextButton("Close", on_click=lambda _: self._close_dialog(dlg))],
+        )
+        self._open_dialog(dlg)

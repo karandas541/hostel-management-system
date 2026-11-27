@@ -9,19 +9,29 @@
 
 ADMIN_MENU = [
     "Dashboard",
-    "Financial Management",
-    "Maintenance",
+    "Department Hub",
+    "Operations Checklist",
+    "Department Tasks",
     "Students",
     "Rooms",
+    "Security Desk",
+    "Reception Desk",
+    "Maintenance Desk",
+    "Housekeeping Desk",
+    "Mess & Dining",
+    "HR & Payroll",
+    "Inventory & Store",
+    "Parent Portal",
+    "Student Portal",
     "Fees",
     "Complaints",
     "Attendance",
-    "Feedback",
-    "Mess Menu",
-    "Notifications",
+    "Emergency Command",
     "Quality Dashboard",
     "Reports",
-    "Settings"
+    "Audit Trail",
+    "Backup & Recovery",
+    "Settings",
 ]
 
 
@@ -31,17 +41,30 @@ ADMIN_MENU = [
 
 OWNER_MENU = [
     "Dashboard",
-    "Staff Management",
+    "Department Hub",
+    "Approvals Centre",
+    "Department Scorecards",
+    "User Management",
     "Financial Management",
-    "Maintenance",
-    "Activity Logs",
+    "Accountant Desk",
+    "Mess & Dining",
+    "Reception Desk",
+    "Security Desk",
+    "Maintenance Desk",
+    "Housekeeping Desk",
+    "HR & Payroll",
+    "Inventory & Store",
     "Students",
     "Rooms",
     "Fees",
     "Complaints",
-    "Mess Menu",
-    "Notifications",
+    "Attendance",
+    "Global Search",
+    "Emergency Command",
+    "Activity Logs",
+    "Audit Trail",
     "Reports",
+    "Backup & Recovery",
     "Settings",
 ]
 
@@ -122,6 +145,84 @@ MESS_MENU = [
 
 
 # ------------------------------------------------------------
+# Receptionist Menu (Enquiries, Appointments, Room Check & Parcels)
+# ------------------------------------------------------------
+
+RECEPTIONIST_MENU = [
+    "Dashboard",
+    "Enquiries",
+    "Visitor Appointments",
+    "Room Availability",
+    "Parcel Desk",
+    "Emergency Directory",
+    "Notifications",
+    "Settings",
+]
+
+
+# ------------------------------------------------------------
+# Maintenance Manager Menu (Work Orders, Technicians, Schedules)
+# ------------------------------------------------------------
+
+MAINTENANCE_MENU = [
+    "Dashboard",
+    "Work Orders",
+    "Technicians",
+    "Preventive Schedules",
+    "Maintenance Costs",
+    "Complaints",
+    "Notifications",
+    "Settings",
+]
+
+
+# ------------------------------------------------------------
+# Housekeeping Manager Menu (Cleaning Rosters, Checklists, Hygiene)
+# ------------------------------------------------------------
+
+HOUSEKEEPING_MENU = [
+    "Dashboard",
+    "Cleaning Schedules",
+    "Task Checklists",
+    "Cleanliness Complaints",
+    "Inspection Reports",
+    "Notifications",
+    "Settings",
+]
+
+
+# ------------------------------------------------------------
+# HR / Staff Manager Menu (Workforce, Attendance, Leaves, Payroll)
+# ------------------------------------------------------------
+
+HR_MENU = [
+    "Dashboard",
+    "Employee Directory",
+    "Staff Attendance",
+    "Leave Requests",
+    "Payroll & Wages",
+    "Notifications",
+    "Settings",
+]
+
+
+# ------------------------------------------------------------
+# Inventory / Store Manager Menu (Assets, POs, Vendors, Stock)
+# ------------------------------------------------------------
+
+INVENTORY_MENU = [
+    "Dashboard",
+    "Store Inventory",
+    "Purchase Orders",
+    "Vendor Directory",
+    "Stock Movement",
+    "Low Stock Alerts",
+    "Notifications",
+    "Settings",
+]
+
+
+# ------------------------------------------------------------
 # Get Menu According to Role
 # ------------------------------------------------------------
 
@@ -155,6 +256,21 @@ def get_menu_for_role(role):
 
     elif role == "mess":
         return MESS_MENU.copy()
+
+    elif role == "receptionist":
+        return RECEPTIONIST_MENU.copy()
+
+    elif role == "maintenance_supervisor":
+        return MAINTENANCE_MENU.copy()
+
+    elif role == "housekeeping_manager":
+        return HOUSEKEEPING_MENU.copy()
+
+    elif role == "hr_manager":
+        return HR_MENU.copy()
+
+    elif role == "inventory_manager":
+        return INVENTORY_MENU.copy()
 
     return []
 

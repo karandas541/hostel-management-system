@@ -5,7 +5,7 @@ warden staff administration, property valuation, and system-wide audit telemetry
 """
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from database import get_connection
 from utils.authorization import require_role
 from utils.security import hash_password
@@ -142,7 +142,7 @@ def get_owner_financial_metrics(actor=None):
         conn.close()
 
 
-def get_recent_executive_transactions(limit=5):
+def get_recent_executive_transactions(limit=5, actor=None):
     """Retrieve the most recent fee payments and operational expenses for dashboard telemetry."""
     conn = get_connection()
     try:
@@ -1051,3 +1051,502 @@ def delete_facility_maintenance_task(task_id, actor=None):
         return False, f"Failed to delete maintenance task: {str(e)}"
     finally:
         conn.close()
+
+
+# ==============================================================================
+# Phase 9: Central ERP Integration Extensions for Owner Control Centre
+# ==============================================================================
+
+def get_owner_pending_approvals(actor=None):
+    """Retrieve all pending approvals (POs, Staff Leaves, Repairs, Student Leaves)."""
+    require_role(actor, "owner", "admin")
+    from services.erp_integration_service import get_pending_approvals
+    return get_pending_approvals(actor=actor)
+
+
+def process_owner_approval(approval_type: str, item_id: int, decision: str, remarks: str = "", actor=None):
+    """Approve or reject a pending request on behalf of the Owner."""
+    require_role(actor, "owner", "admin")
+    from services.erp_integration_service import process_approval
+    return process_approval(approval_type, item_id, decision, remarks, actor=actor)
+
+
+def get_owner_department_scorecards(actor=None):
+    """Fetch live operational performance scorecards across all departments."""
+    require_role(actor, "owner", "admin")
+    from services.erp_integration_service import get_department_scorecards
+    return get_department_scorecards(actor=actor)
+
+
+def get_owner_critical_alerts(actor=None):
+    """Fetch urgent bottlenecks and compliance warnings across the hostel."""
+    require_role(actor, "owner", "admin")
+    from services.erp_integration_service import get_critical_alerts
+    return get_critical_alerts(actor=actor)
+
+
+def get_owner_recent_activity(limit: int = 15, actor=None):
+    """Fetch unified real-time audit activity feed."""
+    require_role(actor, "owner", "admin")
+    from services.erp_integration_service import get_recent_activity_timeline
+    return get_recent_activity_timeline(limit=limit, actor=actor)
+
+
+# ── Owner Feature Expansion: Forecasting, P&L, Unusual Expense Alerts, Rankings ──
+
+def get_financial_forecasting(months_ahead: int = 3, actor=None) -> dict:
+    """Project anticipated revenue, fixed operating costs, and net cash flow."""
+    require_role(actor, "owner")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        # Active students and recurring room charges
+        active_count = cur.execute("SELECT COUNT(*) FROM students WHERE status = 'Active';").fetchone()[0]
+        # Average fee per student
+        avg_fee_row = cur.execute("SELECT COALESCE(AVG(amount), 12000.0) FROM fees;").fetchone()
+        avg_monthly_fee = float(avg_fee_row[0]) if avg_fee_row and avg_fee_row[0] else 12000.0
+
+        projected_monthly_revenue = active_count * avg_monthly_fee
+
+        # Average monthly expenses across past 3 months
+        total_exp_row = cur.execute("SELECT COALESCE(SUM(amount), 0.0) FROM hostel_expenses;").fetchone()
+        total_exp = float(total_exp_row[0]) if total_exp_row else 0.0
+        avg_monthly_exp = max(45000.0, total_exp / 3.0 if total_exp > 0 else 45000.0)
+
+        forecasts = []
+        now = datetime.now()
+        for i in range(1, months_ahead + 1):
+            target_date = now + timedelta(days=30 * i)
+            m_label = target_date.strftime("%B %Y")
+            # Account for 95% collection efficiency
+            exp_revenue = projected_monthly_revenue * 0.95
+            exp_cost = avg_monthly_exp * (1.0 + 0.02 * i) # 2% inflation buffer
+            net_flow = exp_revenue - exp_cost
+            forecasts.append({
+                "month": m_label,
+                "projected_revenue": round(exp_revenue, 2),
+                "projected_expenses": round(exp_cost, 2),
+                "projected_net_cashflow": round(net_flow, 2),
+                "margin_pct": round((net_flow / exp_revenue * 100.0) if exp_revenue > 0 else 0.0, 1),
+            })
+
+        return {
+            "active_residents": active_count,
+            "base_monthly_revenue": projected_monthly_revenue,
+            "base_monthly_expense": avg_monthly_exp,
+            "forecast_months": forecasts,
+        }
+    finally:
+        conn.close()
+
+def get_monthly_profit_and_loss(year: int = 2026, actor=None) -> list[dict]:
+    """Calculate monthly revenue, expenses, and net profit margins."""
+    require_role(actor, "owner")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        # Group payments by month
+        pay_rows = cur.execute(
+            """
+            SELECT strftime('%Y-%m', payment_date) as m, SUM(amount)
+            FROM payments
+            GROUP BY m;
+            """
+        ).fetchall()
+        revenue_by_month = {r[0]: float(r[1]) for r in pay_rows if r[0]}
+
+        # Group expenses by month
+        exp_rows = cur.execute(
+            """
+            SELECT strftime('%Y-%m', expense_date) as m, SUM(amount)
+            FROM hostel_expenses
+            GROUP BY m;
+            """
+        ).fetchall()
+        expense_by_month = {r[0]: float(r[1]) for r in exp_rows if r[0]}
+
+        months = sorted(list(set(list(revenue_by_month.keys()) + list(expense_by_month.keys()))))
+        if not months:
+            months = [datetime.now().strftime("%Y-%m")]
+
+        pnl = []
+        for m in months:
+            rev = revenue_by_month.get(m, 0.0)
+            exp = expense_by_month.get(m, 0.0)
+            profit = rev - exp
+            margin = (profit / rev * 100.0) if rev > 0 else 0.0
+            pnl.append({
+                "month": m,
+                "revenue": rev,
+                "expenses": exp,
+                "net_profit": profit,
+                "margin_pct": round(margin, 1),
+                "status": "Profitable" if profit >= 0 else "Deficit",
+            })
+        return pnl
+    finally:
+        conn.close()
+
+def get_smart_unusual_expense_alerts(actor=None) -> list[dict]:
+    """Detect statistical anomalies, threshold breaches, and high-value single items."""
+    require_role(actor, "owner")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        avg_exp_row = cur.execute("SELECT AVG(amount) FROM hostel_expenses;").fetchone()
+        avg_exp = float(avg_exp_row[0]) if avg_exp_row and avg_exp_row[0] else 2000.0
+        threshold = max(5000.0, avg_exp * 2.0)
+
+        anomalies = cur.execute(
+            """
+            SELECT id, title, category, amount, expense_date, paid_to
+            FROM hostel_expenses
+            WHERE amount > ?
+            ORDER BY amount DESC LIMIT 10;
+            """,
+            (threshold,)
+        ).fetchall()
+
+        alerts = []
+        for r in anomalies:
+            alerts.append({
+                "id": r[0],
+                "title": r[1],
+                "category": r[2],
+                "amount": r[3],
+                "expense_date": r[4],
+                "paid_to": r[5] or "Vendor",
+                "reason": f"Exceeds 2x baseline average (Threshold: ₹{threshold:,.0f})",
+                "severity": "High" if r[3] > 10000 else "Medium",
+            })
+        return alerts
+    finally:
+        conn.close()
+
+def get_department_performance_ranking(actor=None) -> list[dict]:
+    """Rank all hostel departments based on live operational scorecards and SLA adherence."""
+    require_role(actor, "owner", "admin")
+    from services.erp_integration_service import get_department_scorecards
+    sc = get_department_scorecards(actor=actor)
+
+    maint = sc.get("maintenance", {})
+    hk = sc.get("housekeeping", {})
+    mess = sc.get("mess", {})
+    acct = sc.get("accounts", {})
+    sec = sc.get("security", {})
+    hr = sc.get("hr", {})
+    inv = sc.get("inventory", {})
+    rec = sc.get("reception", {})
+
+    maint_score = round(float(maint.get("resolution_rate", 0.0)), 1)
+    hk_score = round(float(hk.get("completion_rate", 0.0)), 1)
+    mess_rating = float(mess.get("average_rating", 0.0) or 0.0)
+    mess_score = round(min(100.0, mess_rating * 20.0), 1)
+    acct_score = round(float(acct.get("collection_efficiency", 0.0)), 1)
+
+    sec_incidents = int(sec.get("recent_incidents", 0) or 0)
+    sec_score = round(max(40.0, 100.0 - sec_incidents * 10.0), 1)
+
+    total_staff = int(hr.get("active_staff_strength", 0) or 0)
+    on_duty = int(hr.get("on_duty_today", 0) or 0)
+    hr_score = round(min(100.0, (on_duty / total_staff * 100.0)) if total_staff > 0 else 100.0, 1)
+
+    low_stock = int(inv.get("low_stock_warnings", 0) or 0)
+    inv_score = round(max(40.0, 100.0 - low_stock * 12.0), 1)
+
+    raw = [
+        ("Maintenance & Facility", f"Resolution Rate: {maint_score:.1f}% ({maint.get('resolved_tickets', 0)}/{maint.get('total_tickets', 0)})", maint_score, maint.get("health_status", "Good")),
+        ("Housekeeping & Hygiene", f"Completion: {hk_score:.1f}% ({hk.get('completed_tasks', 0)}/{hk.get('total_tasks', 0)} tasks)", hk_score, hk.get("health_status", "Optimal")),
+        ("Mess & Dining Service", f"Avg Rating: {mess_rating:.1f} / 5.0", mess_score, mess.get("health_status", "Good")),
+        ("Accounts & Fee Collections", f"Collection Efficiency: {acct_score:.1f}%", acct_score, acct.get("health_status", "Strong Liquidity")),
+        ("Security & Gate Operations", f"Visitors Today: {sec.get('today_visitors', 0)} | Weekly Incidents: {sec_incidents}", sec_score, sec.get("health_status", "Secure")),
+        ("Human Resources", f"On Duty Today: {on_duty}/{total_staff} active staff", hr_score, hr.get("health_status", "Well Staffed")),
+        ("Store & Inventory Control", f"Low Stock Items: {low_stock} | Pending POs: {inv.get('pending_purchase_orders', 0)}", inv_score, inv.get("health_status", "Well Stocked")),
+        ("Front Desk & Reception", f"Open Leads: {rec.get('pending_enquiries', 0)} | Parcels: {rec.get('undelivered_parcels', 0)}", 90.0 if int(rec.get("undelivered_parcels", 0) or 0) < 5 else 75.0, rec.get("health_status", "Active Flow")),
+    ]
+    sorted_list = sorted(raw, key=lambda x: x[2], reverse=True)
+    return [
+        {
+            "department": dept,
+            "kpi": kpi,
+            "score": score,
+            "status": f"Rank #{idx + 1} ({health})",
+        }
+        for idx, (dept, kpi, score, health) in enumerate(sorted_list)
+    ]
+
+
+# ── Centralized Owner Administration: Users, Passwords, Global Search ──
+
+def get_all_system_users(role_filter: str = None, search_term: str = None, actor=None) -> list[dict]:
+    """Retrieve all user accounts across all 12 roles with active status."""
+    verified = require_role(actor, "owner", "admin")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        sql = "SELECT id, username, email, role, full_name, phone, student_id, is_active, duty_shift, created_at FROM users WHERE 1=1"
+        params = []
+        if role_filter and role_filter.lower() != "all":
+            sql += " AND role = ?"
+            params.append(role_filter.lower().strip())
+        if search_term and search_term.strip():
+            term = f"%{search_term.strip().lower()}%"
+            sql += " AND (lower(username) LIKE ? OR lower(coalesce(full_name, '')) LIKE ? OR lower(coalesce(email, '')) LIKE ? OR coalesce(student_id, '') LIKE ?)"
+            params.extend([term, term, term, term])
+        sql += " ORDER BY role ASC, id ASC;"
+
+        rows = cur.execute(sql, params).fetchall()
+        return [
+            {
+                "id": r[0],
+                "username": r[1],
+                "email": r[2] or "—",
+                "role": r[3],
+                "full_name": r[4] or r[1],
+                "phone": r[5] or "—",
+                "student_id": r[6] or "—",
+                "is_active": bool(r[7]),
+                "duty_shift": r[8] or "General Shift",
+                "created_at": str(r[9])[:16] if r[9] else "—",
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+def create_staff_account(username: str, password: str, role: str, full_name: str, email: str = None, phone: str = None, duty_shift: str = "General Shift", actor=None) -> tuple[bool, str]:
+    """Register a new staff or stakeholder account with hashed password and audit trail."""
+    verified = require_role(actor, "owner")
+    u_name = (username or "").strip().lower()
+    if not u_name or len(u_name) < 3:
+        return False, "Username must be at least 3 characters."
+    if not password or len(password) < 6:
+        return False, "Password must be at least 6 characters."
+    if not role or role.lower() == "owner":
+        return False, "Cannot register duplicate Owner role account."
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        existing = cur.execute("SELECT id FROM users WHERE lower(username) = ?;", (u_name,)).fetchone()
+        if existing:
+            return False, f"Username '{u_name}' is already registered."
+
+        pw_hash = hash_password(password)
+        cur.execute(
+            """
+            INSERT INTO users (username, password_hash, role, full_name, email, phone, is_active, duty_shift)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?);
+            """,
+            (u_name, pw_hash, role.lower().strip(), (full_name or u_name).strip(), (email or "").strip(), (phone or "").strip(), duty_shift.strip())
+        )
+        new_uid = cur.lastrowid
+
+        # Insert audit log without exposing password
+        cur.execute(
+            """
+            INSERT INTO audit_log (user_id, action, module, record_id, details)
+            VALUES (?, ?, 'User Administration', ?, ?);
+            """,
+            (verified.get("id"), f"Created staff account '{u_name}' with role '{role}'", new_uid, f"Assigned role: {role}, shift: {duty_shift}")
+        )
+        conn.commit()
+        return True, f"Account '{u_name}' registered successfully with role '{role}'."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to register account: {e}"
+    finally:
+        conn.close()
+
+def toggle_user_active_status(user_id: int, actor=None) -> tuple[bool, str]:
+    """Toggle employee account activation/deactivation."""
+    verified = require_role(actor, "owner")
+    if int(user_id) == int(verified.get("id")):
+        return False, "Owner cannot deactivate own primary administrator account."
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        row = cur.execute("SELECT username, is_active, role FROM users WHERE id = ?;", (user_id,)).fetchone()
+        if not row:
+            return False, f"User #{user_id} not found."
+
+        u_name, is_act, role = row
+        new_status = 0 if is_act else 1
+        status_word = "Activated" if new_status else "Deactivated"
+
+        cur.execute("UPDATE users SET is_active = ? WHERE id = ?;", (new_status, user_id))
+        cur.execute(
+            """
+            INSERT INTO audit_log (user_id, action, module, record_id, details)
+            VALUES (?, ?, 'User Administration', ?, ?);
+            """,
+            (verified.get("id"), f"{status_word} account '{u_name}'", user_id, f"Role: {role}, New is_active: {new_status}")
+        )
+        conn.commit()
+        return True, f"Account '{u_name}' {status_word.lower()} successfully."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to update status: {e}"
+    finally:
+        conn.close()
+
+def admin_reset_user_password(user_id: int, new_password: str, actor=None) -> tuple[bool, str]:
+    """Reset user password with bcrypt hashing and audit logging (passwords never logged)."""
+    verified = require_role(actor, "owner")
+    if not new_password or len(new_password) < 6:
+        return False, "New password must be at least 6 characters."
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        row = cur.execute("SELECT username, role FROM users WHERE id = ?;", (user_id,)).fetchone()
+        if not row:
+            return False, f"User #{user_id} not found."
+
+        u_name, role = row
+        pw_hash = hash_password(new_password)
+        cur.execute("UPDATE users SET password_hash = ? WHERE id = ?;", (pw_hash, user_id))
+        cur.execute(
+            """
+            INSERT INTO audit_log (user_id, action, module, record_id, details)
+            VALUES (?, ?, 'User Administration', ?, ?);
+            """,
+            (verified.get("id"), f"Reset password for account '{u_name}'", user_id, f"Role: {role} (Password securely updated)")
+        )
+        conn.commit()
+        return True, f"Password for '{u_name}' has been reset successfully."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to reset password: {e}"
+    finally:
+        conn.close()
+
+def execute_global_erp_search(search_query: str, actor=None) -> dict:
+    """Universal lookup searching students, staff, rooms, complaints, inventory, and visitors."""
+    require_role(actor, "owner", "admin")
+    q = (search_query or "").strip().lower()
+    if not q or len(q) < 2:
+        return {"total_matches": 0, "students": [], "staff": [], "rooms": [], "complaints": [], "inventory": [], "visitors": []}
+
+    term = f"%{q}%"
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+
+        # 1. Students
+        stu_rows = cur.execute(
+            """
+            SELECT id, student_id, name, course, room_number, phone, status
+            FROM students
+            WHERE lower(student_id) LIKE ? OR lower(name) LIKE ? OR lower(coalesce(room_number, '')) LIKE ?
+            LIMIT 10;
+            """,
+            (term, term, term)
+        ).fetchall()
+
+        # 2. Staff / Users
+        staff_rows = cur.execute(
+            """
+            SELECT id, username, full_name, role, phone, is_active
+            FROM users
+            WHERE lower(username) LIKE ? OR lower(coalesce(full_name, '')) LIKE ? OR lower(role) LIKE ?
+            LIMIT 10;
+            """,
+            (term, term, term)
+        ).fetchall()
+
+        # 3. Rooms
+        room_rows = cur.execute(
+            """
+            SELECT id, room_number, room_type, capacity, occupied_beds, status
+            FROM rooms
+            WHERE lower(room_number) LIKE ? OR lower(coalesce(room_type, '')) LIKE ?
+            LIMIT 10;
+            """,
+            (term, term)
+        ).fetchall()
+
+        # 4. Complaints
+        comp_rows = cur.execute(
+            """
+            SELECT c.id, c.category, c.description, c.priority, c.status, s.name
+            FROM complaints c
+            JOIN students s ON s.id = c.student_id
+            WHERE lower(c.category) LIKE ? OR lower(c.description) LIKE ? OR lower(s.name) LIKE ?
+            LIMIT 10;
+            """,
+            (term, term, term)
+        ).fetchall()
+
+        # 5. Inventory
+        inv_rows = cur.execute(
+            """
+            SELECT id, item_code, item_name, quantity_on_hand, unit, unit_cost
+            FROM inventory_items
+            WHERE lower(item_code) LIKE ? OR lower(item_name) LIKE ?
+            LIMIT 10;
+            """,
+            (term, term)
+        ).fetchall()
+
+        # 6. Visitors
+        vis_rows = cur.execute(
+            """
+            SELECT id, visitor_name, purpose, vehicle_number, entry_time, status
+            FROM visitor_logs
+            WHERE lower(visitor_name) LIKE ? OR lower(coalesce(vehicle_number, '')) LIKE ?
+            LIMIT 10;
+            """,
+            (term, term)
+        ).fetchall()
+
+        total = len(stu_rows) + len(staff_rows) + len(room_rows) + len(comp_rows) + len(inv_rows) + len(vis_rows)
+
+        return {
+            "total_matches": total,
+            "query": q,
+            "students": [{"id": r[0], "code": r[1], "name": r[2], "course": r[3], "room": r[4] or "Unassigned", "phone": r[5], "status": r[6]} for r in stu_rows],
+            "staff": [{"id": r[0], "username": r[1], "name": r[2] or r[1], "role": r[3], "phone": r[4] or "—", "active": bool(r[5])} for r in staff_rows],
+            "rooms": [{"id": r[0], "room_number": r[1], "type": r[2] or "Standard", "capacity": r[3], "occupied": r[4], "status": r[5]} for r in room_rows],
+            "complaints": [{"id": r[0], "category": r[1], "desc": r[2][:40] + ("..." if len(r[2]) > 40 else ""), "priority": r[3], "status": r[4], "student": r[5]} for r in comp_rows],
+            "inventory": [{"id": r[0], "code": r[1], "name": r[2], "qty": f"{r[3]} {r[4]}", "cost": f"₹{r[5]:,.0f}" if r[5] else "—"} for r in inv_rows],
+            "visitors": [{"id": r[0], "name": r[1], "purpose": r[2], "vehicle": r[3] or "—", "entry": str(r[4])[:16] if r[4] else "—", "status": r[5]} for r in vis_rows],
+        }
+    finally:
+        conn.close()
+
+
+def get_active_emergency_alerts(limit=10, actor=None):
+    """Retrieve recent campus emergency broadcasts and security incident logs."""
+    require_role(actor, "owner", "admin", "guard")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        rows = cur.execute(
+            """
+            SELECT id, incident_type, description, severity, guard_name, created_at, status
+            FROM security_incidents
+            ORDER BY id DESC
+            LIMIT ?;
+            """,
+            (limit,)
+        ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "incident_type": r[1],
+                "message": r[2],
+                "severity": r[3],
+                "logged_by_name": r[4] or "Campus Security",
+                "created_at": str(r[5])[:19] if r[5] else "",
+                "status": r[6],
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+
+
