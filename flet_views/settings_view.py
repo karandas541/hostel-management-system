@@ -476,6 +476,134 @@ class SettingsSubView(ft.Column):
         else:
             security_section = password_card
 
+        # ── 4b. Institutional & Hostel ERP Profile (Admin/Owner) ─────────
+        institutional_card = None
+        if role in ("admin", "owner"):
+            # Load system settings
+            sys_configs = {}
+            conn_sys = get_connection()
+            try:
+                for row in conn_sys.execute("SELECT key, value FROM system_settings").fetchall():
+                    sys_configs[row[0]] = row[1]
+            except Exception:
+                pass
+            finally:
+                conn_sys.close()
+
+            self.hostel_name_field = ft.TextField(
+                label="Hostel Institutional Name",
+                value=sys_configs.get("hostel_name", "Hostel ERP Student Living"),
+                border_radius=8,
+                expand=True,
+            )
+            self.hostel_addr_field = ft.TextField(
+                label="Campus / Hostel Address",
+                value=sys_configs.get("hostel_address", "Knowledge Park Campus, Sector 62"),
+                border_radius=8,
+                expand=True,
+            )
+            self.curfew_time_field = ft.TextField(
+                label="Night Curfew Time (24h)",
+                value=sys_configs.get("curfew_time", "22:00"),
+                border_radius=8,
+                width=160,
+            )
+            self.academic_yr_field = ft.TextField(
+                label="Current Academic Year",
+                value=sys_configs.get("academic_year", "2026-2027"),
+                border_radius=8,
+                width=180,
+            )
+            self.semester_field = ft.TextField(
+                label="Active Academic Semester",
+                value=sys_configs.get("current_semester", "Semester 4 (Spring 2027)"),
+                border_radius=8,
+                expand=True,
+            )
+            self.helpline_field = ft.TextField(
+                label="Emergency Warden Helpline",
+                value=sys_configs.get("contact_phone", "9876543210"),
+                border_radius=8,
+                width=200,
+            )
+
+            institutional_card = ft.Container(
+                content=ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                ft.Icon(ft.Icons.DOMAIN_ROUNDED, color=ft.Colors.INDIGO_500, size=20),
+                                ft.Text("Hostel ERP Institutional Configuration", size=15, weight=ft.FontWeight.BOLD),
+                            ],
+                            spacing=8,
+                        ),
+                        ft.Text("Configure hostel identity, campus address, curfew timings, and active academic session details.", size=11, color=colors["text_muted"]),
+                        ft.Row([self.hostel_name_field, self.helpline_field], spacing=14),
+                        ft.Row([self.hostel_addr_field], spacing=14),
+                        ft.Row([self.curfew_time_field, self.academic_yr_field, self.semester_field], spacing=14),
+                        ft.FilledButton(
+                            content=ft.Row([ft.Icon(ft.Icons.SAVE_ROUNDED, size=15), ft.Text("Save Institutional Settings", size=12, weight=ft.FontWeight.BOLD)], spacing=6),
+                            bgcolor=ft.Colors.INDIGO_600,
+                            color=ft.Colors.WHITE,
+                            style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8), padding=ft.Padding.symmetric(horizontal=18, vertical=10)),
+                            on_click=self._save_institutional_settings,
+                        ),
+                    ],
+                    spacing=12,
+                ),
+                padding=20,
+                border_radius=12,
+                bgcolor=colors["surface_alt"],
+            )
+
+        # ── 4c. Preferences & Display Settings ───────────────────────────
+        # Load user settings
+        u_notif_enabled = True
+        conn_u = get_connection()
+        try:
+            u_row = conn_u.execute("SELECT notifications_enabled FROM user_settings WHERE user_id = ?", (self.user["id"],)).fetchone()
+            if u_row:
+                u_notif_enabled = bool(u_row[0])
+        except Exception:
+            pass
+        finally:
+            conn_u.close()
+
+        self.notif_switch = ft.Switch(
+            label="Enable Desktop Notification Alerts",
+            value=u_notif_enabled,
+            on_change=self._toggle_user_notifications,
+        )
+
+        theme_btn = ft.OutlinedButton(
+            content=ft.Row([
+                ft.Icon(ft.Icons.DARK_MODE_ROUNDED if not is_dark else ft.Icons.LIGHT_MODE_ROUNDED, size=16),
+                ft.Text("Switch to Dark Mode" if not is_dark else "Switch to Light Mode", size=12),
+            ], spacing=6),
+            on_click=self._toggle_user_theme,
+            style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8)),
+        )
+
+        pref_card = ft.Container(
+            content=ft.Column(
+                controls=[
+                    ft.Row(
+                        controls=[
+                            ft.Icon(ft.Icons.TUNE_ROUNDED, color=ft.Colors.INDIGO_500, size=20),
+                            ft.Text("Application Preferences & Theme", size=15, weight=ft.FontWeight.BOLD),
+                        ],
+                        spacing=8,
+                    ),
+                    ft.Text("Manage appearance mode and notification delivery preferences for this account.", size=11, color=colors["text_muted"]),
+                    ft.Row([theme_btn, self.notif_switch], spacing=20, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ],
+                spacing=12,
+            ),
+            padding=20,
+            border_radius=12,
+            bgcolor=colors["surface_alt"],
+        )
+
         # ── 5. System Specs Card ──────────────────────────────────────────
         sys_card = ft.Container(
             content=ft.Column(
@@ -500,14 +628,74 @@ class SettingsSubView(ft.Column):
             bgcolor=colors["surface_alt"],
         )
 
-        # Assemble all sections (Appearance switch removed since theme toggle is available on top dashboard)
+        # Assemble all sections
         cards = [hero_card]
         if student_section:
             cards.append(student_section)
-        cards.extend([personal_edit_card, security_section, sys_card])
+        cards.append(personal_edit_card)
+        if institutional_card:
+            cards.append(institutional_card)
+        cards.extend([security_section, pref_card, sys_card])
 
         self.content_container.controls = cards
         self.app_page.update()
+
+    def _save_institutional_settings(self, _):
+        hname = (self.hostel_name_field.value or "").strip()
+        haddr = (self.hostel_addr_field.value or "").strip()
+        hcurfew = (self.curfew_time_field.value or "").strip()
+        hay = (self.academic_yr_field.value or "").strip()
+        hsem = (self.semester_field.value or "").strip()
+        hphone = (self.helpline_field.value or "").strip()
+
+        if not hname:
+            self._show_toast("Hostel name is required.", is_err=True)
+            return
+
+        conn = get_connection()
+        try:
+            updates = [
+                ("hostel_name", hname),
+                ("hostel_address", haddr),
+                ("curfew_time", hcurfew),
+                ("academic_year", hay),
+                ("current_semester", hsem),
+                ("contact_phone", hphone),
+            ]
+            for k, v in updates:
+                conn.execute(
+                    "INSERT INTO system_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+                    (k, v),
+                )
+            conn.commit()
+            from services.audit_service import log_audit_event
+            log_audit_event(self.user, "Updated Institutional Settings", "Settings", details=f"Hostel: {hname}, AY: {hay}")
+            self._show_toast("Institutional configuration saved successfully.")
+        except Exception as e:
+            self._show_toast(f"Failed to save settings: {e}", is_err=True)
+        finally:
+            conn.close()
+
+    def _toggle_user_theme(self, _):
+        if self.toggle_theme_fn:
+            self.toggle_theme_fn()
+            self._load_data()
+
+    def _toggle_user_notifications(self, e):
+        new_val = 1 if e.control.value else 0
+        conn = get_connection()
+        try:
+            conn.execute(
+                "INSERT INTO user_settings (user_id, notifications_enabled) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET notifications_enabled = excluded.notifications_enabled",
+                (self.user["id"], new_val),
+            )
+            conn.commit()
+            status = "enabled" if new_val else "muted"
+            self._show_toast(f"Desktop notification alerts {status}.")
+        except Exception as err:
+            self._show_toast(f"Failed to update preference: {err}", is_err=True)
+        finally:
+            conn.close()
 
     def _change_admin_username(self, _):
         curr_uname = (self.curr_user_input.value or "").strip()

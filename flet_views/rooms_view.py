@@ -632,8 +632,8 @@ class RoomsSubView(ft.Column):
         # Header actions
         header_actions = [
             ft.Container(
-                content=ft.Text(status, size=7.5, weight=ft.FontWeight.BOLD, color=status_color),
-                padding=ft.Padding.symmetric(horizontal=5, vertical=1.5),
+                content=ft.Text(status, size=11, weight=ft.FontWeight.BOLD, color=status_color),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=2.5),
                 border_radius=6,
                 bgcolor=ft.Colors.with_opacity(0.12, status_color),
             ),
@@ -642,7 +642,7 @@ class RoomsSubView(ft.Column):
             header_actions.append(
                 ft.IconButton(
                     icon=ft.Icons.DELETE_OUTLINE_ROUNDED,
-                    icon_size=13,
+                    icon_size=16,
                     icon_color=ft.Colors.RED_400,
                     tooltip=f"Delete Room {r_num}",
                     padding=2,
@@ -667,12 +667,12 @@ class RoomsSubView(ft.Column):
                     action_btn = ft.Container(
                         content=ft.Row(
                             controls=[
-                                ft.Icon(ft.Icons.DOOR_BACK_DOOR_OUTLINED, size=9, color=ft.Colors.RED_500),
-                                ft.Text("Vacate", size=7.5, color=ft.Colors.RED_500, weight=ft.FontWeight.BOLD),
+                                ft.Icon(ft.Icons.DOOR_BACK_DOOR_OUTLINED, size=12, color=ft.Colors.RED_500),
+                                ft.Text("Vacate", size=11, color=ft.Colors.RED_500, weight=ft.FontWeight.BOLD),
                             ],
-                            spacing=1,
+                            spacing=2,
                         ),
-                        padding=ft.Padding.symmetric(horizontal=4, vertical=1),
+                        padding=ft.Padding.symmetric(horizontal=6, vertical=2),
                         border_radius=4,
                         bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.RED_500),
                         ink=True,
@@ -685,11 +685,11 @@ class RoomsSubView(ft.Column):
                         controls=[
                             ft.Row(
                                 controls=[
-                                    ft.Text(f"Bed {b_num}:", size=8.5, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_600),
-                                    ft.Text(sname, size=8.5, weight=ft.FontWeight.W_500, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
-                                    ft.Text(f"({sid})", size=7.5, color=colors["text_muted"], no_wrap=True),
+                                    ft.Text(f"Bed {b_num}:", size=11.5, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_600),
+                                    ft.Text(sname, size=11.5, weight=ft.FontWeight.W_500, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                                    ft.Text(f"({sid})", size=10.5, color=colors["text_muted"], no_wrap=True),
                                 ],
-                                spacing=3,
+                                spacing=4,
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                                 expand=True,
                             ),
@@ -698,9 +698,9 @@ class RoomsSubView(ft.Column):
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
-                    height=23,
-                    padding=ft.Padding.symmetric(horizontal=6, vertical=1),
-                    border_radius=4,
+                    height=28,
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+                    border_radius=6,
                     bgcolor=ft.Colors.with_opacity(0.04, ft.Colors.INDIGO_600),
                 )
             else:
@@ -710,12 +710,12 @@ class RoomsSubView(ft.Column):
                     assign_btn = ft.Container(
                         content=ft.Row(
                             controls=[
-                                ft.Icon(ft.Icons.ADD_ROUNDED, size=9, color=ft.Colors.GREEN_700),
-                                ft.Text("Assign", size=7.5, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_700),
+                                ft.Icon(ft.Icons.ADD_ROUNDED, size=12, color=ft.Colors.GREEN_700),
+                                ft.Text("Assign", size=11, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_700),
                             ],
-                            spacing=1,
+                            spacing=2,
                         ),
-                        padding=ft.Padding.symmetric(horizontal=4, vertical=1),
+                        padding=ft.Padding.symmetric(horizontal=6, vertical=2),
                         border_radius=4,
                         bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.GREEN_600),
                         ink=True,
@@ -728,10 +728,10 @@ class RoomsSubView(ft.Column):
                         controls=[
                             ft.Row(
                                 controls=[
-                                    ft.Text(f"Bed {b_num}:", size=8.5, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_700),
-                                    ft.Text("Vacant", size=8, color=colors["text_muted"], italic=True),
+                                    ft.Text(f"Bed {b_num}:", size=11.5, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_700),
+                                    ft.Text("Vacant", size=11.5, color=colors["text_muted"]),
                                 ],
-                                spacing=3,
+                                spacing=4,
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                             ),
                             assign_btn,

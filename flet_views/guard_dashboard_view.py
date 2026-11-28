@@ -20,6 +20,11 @@ from services.guard_service import (
     get_guard_shift_notes,
     save_guard_shift_note,
     record_quick_delivery,
+    verify_qr_gate_pass,
+    record_vehicle_entry,
+    record_vehicle_exit,
+    get_vehicle_entries,
+    record_student_late_entry,
 )
 from services.attendance_service import get_today_attendance
 
@@ -51,7 +56,7 @@ class GuardDashboardSubView(ft.Column):
 
         # Containers
         self.header_area = ft.Container()
-        self.kpi_container = ft.Row(spacing=6)
+        self.kpi_container = ft.Row(wrap=True, spacing=10)
         self.scanner_container = ft.Container()
         self.tab_header_row = ft.Row(spacing=6)
         self.tab_content_area = ft.Container()
@@ -243,31 +248,31 @@ class GuardDashboardSubView(ft.Column):
             content=ft.Row(
                 controls=[
                     ft.Container(
-                        content=ft.Icon(icon, size=14, color=color),
-                        width=28,
-                        height=28,
-                        border_radius=7,
+                        content=ft.Icon(icon, size=18, color=color),
+                        width=38,
+                        height=38,
+                        border_radius=10,
                         bgcolor=ft.Colors.with_opacity(0.12, color),
                         alignment=ft.Alignment.CENTER,
                     ),
                     ft.Column(
                         controls=[
-                            ft.Text(title, size=8.5, weight=ft.FontWeight.W_500, color=colors["text_muted"], no_wrap=True),
-                            ft.Text(value, size=11.5, weight=ft.FontWeight.BOLD, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
-                            ft.Text(subtext, size=8, weight=ft.FontWeight.W_500, color=color, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text(title, size=11.5, weight=ft.FontWeight.W_500, color=colors["text_muted"], no_wrap=True),
+                            ft.Text(value, size=18, weight=ft.FontWeight.BOLD, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text(subtext, size=11, weight=ft.FontWeight.W_500, color=color, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
                         ],
-                        spacing=0,
+                        spacing=1,
                         expand=True,
                     ),
                 ],
-                spacing=7,
+                spacing=10,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            padding=ft.Padding.symmetric(horizontal=8, vertical=8),
-            border_radius=8,
+            padding=ft.Padding.symmetric(horizontal=12, vertical=10),
+            border_radius=10,
             bgcolor=colors["surface"],
             border=ft.Border.all(1, colors["border"]),
-            expand=True,
+            width=230,
         )
 
     def _build_scanner_card(self, colors: dict):
@@ -302,6 +307,14 @@ class GuardDashboardSubView(ft.Column):
             content=ft.Text("Select student to view gate status & photo badge.", size=10, color=colors["text_muted"]),
             expand=True,
             alignment=ft.Alignment.CENTER_LEFT,
+        )
+
+        self.qr_token_input = ft.TextField(
+            hint_text="Enter or scan QR Gate Pass token (e.g. GP-STU005-XXXX)...",
+            dense=True,
+            border_radius=8,
+            text_size=10.5,
+            expand=3,
         )
 
         self.scanner_container.content = ft.Container(
@@ -344,6 +357,37 @@ class GuardDashboardSubView(ft.Column):
                                     padding=ft.Padding.symmetric(horizontal=10, vertical=3),
                                 ),
                                 on_click=lambda _: self._execute_gate_action("Exit"),
+                            ),
+                            ft.FilledButton(
+                                content=ft.Row([
+                                    ft.Icon(ft.Icons.NIGHTLIGHT_ROUNDED, size=11, color=ft.Colors.WHITE),
+                                    ft.Text("Late Entry", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                                ], spacing=3),
+                                style=ft.ButtonStyle(
+                                    bgcolor=ft.Colors.RED_700,
+                                    shape=ft.RoundedRectangleBorder(radius=6),
+                                    padding=ft.Padding.symmetric(horizontal=10, vertical=3),
+                                ),
+                                on_click=lambda _: self._mark_late_entry(),
+                            ),
+                        ],
+                        spacing=6,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ft.Row(
+                        controls=[
+                            self.qr_token_input,
+                            ft.FilledButton(
+                                content=ft.Row([
+                                    ft.Icon(ft.Icons.QR_CODE_2_ROUNDED, size=12, color=ft.Colors.WHITE),
+                                    ft.Text("Verify QR Pass", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                                ], spacing=4),
+                                style=ft.ButtonStyle(
+                                    bgcolor=ft.Colors.TEAL_700,
+                                    shape=ft.RoundedRectangleBorder(radius=6),
+                                    padding=ft.Padding.symmetric(horizontal=12, vertical=4),
+                                ),
+                                on_click=lambda _: self._verify_qr_pass(),
                             ),
                         ],
                         spacing=6,
@@ -437,6 +481,7 @@ class GuardDashboardSubView(ft.Column):
             ("🚨 Outside Watchlist", 0),
             ("📋 Today's Movements", 1),
             ("👥 Visitor & Delivery Log", 2),
+            ("🚗 Vehicle Register", 5),
             ("⚠️ Security Incidents", 3),
             ("📞 Handover Briefing & SOS", 4),
         ]
@@ -483,6 +528,8 @@ class GuardDashboardSubView(ft.Column):
             self.tab_content_area.content = self._build_visitors_tab(colors)
         elif self.selected_tab_idx == 3:
             self.tab_content_area.content = self._build_incidents_tab(colors)
+        elif self.selected_tab_idx == 5:
+            self.tab_content_area.content = self._build_vehicles_tab(colors)
         else:
             self.tab_content_area.content = self._build_sos_tab(colors)
 
@@ -1283,3 +1330,115 @@ class GuardDashboardSubView(ft.Column):
             self.load_data()
         else:
             self._show_toast(f"❌ {msg}", is_error=True)
+
+    def _verify_qr_pass(self):
+        token = (self.qr_token_input.value or "").strip() if hasattr(self, "qr_token_input") else ""
+        res = verify_qr_gate_pass(self.user, token)
+        if res.get("valid"):
+            self._show_toast(f"✅ {res.get('message', '')} (Room {res.get('room_number', '—')})")
+            self.qr_token_input.value = ""
+            self.load_data()
+        else:
+            self._show_toast(f"❌ {res.get('message', 'Invalid QR Gate Pass.')}", is_error=True)
+
+    def _mark_late_entry(self):
+        code = self.student_dd.value if hasattr(self, "student_dd") else None
+        if not code:
+            self._show_toast("Select a student first to mark late entry.", is_error=True)
+            return
+        reason = (self.remarks_input.value or "").strip() or "Late Curfew Entry"
+        ok, msg = record_student_late_entry(self.user, code, reason)
+        self._show_toast(msg, is_error=not ok)
+        if ok:
+            self.load_data()
+
+    def _build_vehicles_tab(self, colors: dict) -> ft.Control:
+        vehicles = get_vehicle_entries(self.user)
+        rows = []
+        for v in vehicles:
+            is_in = (v.get("exit_time") == "Inside Campus")
+            action_ctrl = (
+                ft.FilledButton(
+                    "Mark Exit",
+                    style=ft.ButtonStyle(bgcolor=ft.Colors.AMBER_700, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=6)),
+                    on_click=lambda _, vid=v["id"]: self._checkout_vehicle(vid),
+                )
+                if is_in
+                else ft.Text(f"Left {v.get('exit_time', '')}", size=9.5, color=ft.Colors.GREEN_600)
+            )
+            rows.append([
+                ft.Text(f"{v.get('vehicle_number', '')}", size=10, weight=ft.FontWeight.BOLD),
+                ft.Text(f"{v.get('vehicle_type', '')}", size=10),
+                ft.Text(f"{v.get('driver_name', '')} ({v.get('driver_phone', '')})", size=9.5),
+                ft.Text(f"{v.get('purpose', '')} • {v.get('student_or_visitor', '')}", size=9.5),
+                ft.Text(f"{v.get('gate_number', 'Gate 1')} @ {v.get('entry_time', '')}", size=9.5, color=colors["text_muted"]),
+                action_ctrl,
+            ])
+
+        table = build_responsive_table(
+            columns=[
+                {"title": "VEHICLE #", "weight": 15},
+                {"title": "TYPE", "weight": 11},
+                {"title": "DRIVER", "weight": 20},
+                {"title": "PURPOSE", "weight": 20},
+                {"title": "ENTRY GATE", "weight": 18},
+                {"title": "STATUS / EXIT", "weight": 16, "alignment": ft.Alignment.CENTER},
+            ],
+            rows=rows,
+            colors=colors,
+            empty_message="No vehicle entries logged yet.",
+            empty_icon=ft.Icons.DIRECTIONS_CAR_ROUNDED,
+        )
+
+        return ft.Container(
+            content=ft.Column([
+                ft.Row([
+                    ft.Text("Campus Gate Vehicle Entry & Exit Register", size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.FilledButton(
+                        content=ft.Row([ft.Icon(ft.Icons.ADD_ROAD_ROUNDED, size=14, color=ft.Colors.WHITE), ft.Text("Log Vehicle Entry", size=10.5, color=ft.Colors.WHITE)], spacing=4),
+                        style=ft.ButtonStyle(bgcolor=ft.Colors.INDIGO_600, shape=ft.RoundedRectangleBorder(radius=6)),
+                        on_click=lambda _: self._open_vehicle_entry_dialog(),
+                    ),
+                ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                table,
+            ], spacing=10),
+            padding=12,
+            border_radius=10,
+            bgcolor=colors["surface"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+    def _checkout_vehicle(self, entry_id: int):
+        ok, msg = record_vehicle_exit(self.user, entry_id)
+        self._show_toast(msg, is_error=not ok)
+        if ok:
+            self.load_data()
+
+    def _open_vehicle_entry_dialog(self):
+        vnum = ft.TextField(label="Vehicle Number (e.g. DL01AB1234)", dense=True)
+        vtype = ft.Dropdown(label="Vehicle Type", value="Car", options=[ft.dropdown.Option("Car"), ft.dropdown.Option("Two-Wheeler"), ft.dropdown.Option("Delivery Van"), ft.dropdown.Option("Ambulance / Service")], dense=True)
+        dname = ft.TextField(label="Driver Name", dense=True)
+        dphone = ft.TextField(label="Driver Phone (10 digits)", dense=True)
+        purpose = ft.TextField(label="Purpose of Visit / Delivery", dense=True)
+
+        def _submit(_):
+            ok, msg = record_vehicle_entry(self.user, (vnum.value or "").strip(), vtype.value or "Car", (dname.value or "").strip(), (dphone.value or "").strip(), (purpose.value or "").strip())
+            self._close_dlg(dlg)
+            self._show_toast(msg, is_error=not ok)
+            if ok:
+                self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Log Campus Vehicle Entry", weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([vnum, vtype, dname, dphone, purpose], spacing=8, tight=True), width=380),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dlg(dlg)),
+                ft.FilledButton("Record Entry", on_click=_submit, bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE),
+            ],
+        )
+        if hasattr(self.app_page, "show_dialog"):
+            self.app_page.show_dialog(dlg)
+        else:
+            self.app_page.overlay.append(dlg)
+            dlg.open = True
+            self._safe_update()

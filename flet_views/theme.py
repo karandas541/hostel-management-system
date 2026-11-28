@@ -2,6 +2,17 @@
 
 import flet as ft
 
+# ── Global Typography Tokens ────────────────────────────────────────────────
+TEXT_XS = 11       # Badges, timestamps, small tags
+TEXT_SM = 12       # Subtitles, table headers, secondary notes
+TEXT_MD = 13.5     # Standard body text, table cells, form labels
+TEXT_LG = 15       # Card sub-headers, primary buttons
+TEXT_XL = 18       # Section headings, modal titles
+TEXT_2XL = 22      # Main page titles, dashboard greetings
+TEXT_KPI = 26      # Primary numerical metrics on KPI cards
+
+FONT_FAMILY = "Segoe UI, -apple-system, BlinkMacSystemFont, 'Inter', Roboto, sans-serif"
+
 # ── Color Palettes ──────────────────────────────────────────────────────────
 LIGHT_COLORS = {
     "page": "#F8FAFC",          # Slate 50
@@ -60,7 +71,7 @@ def build_theme(is_dark: bool = False) -> ft.Theme:
     colors = get_colors(is_dark)
     return ft.Theme(
         color_scheme_seed=colors["accent"],
-        font_family="Segoe UI, Inter, Roboto, sans-serif",
+        font_family=FONT_FAMILY,
     )
 
 
@@ -112,14 +123,73 @@ def attach_date_picker(textfield: ft.TextField, page: ft.Page, first_date=None, 
     )
 
 
+def build_empty_state(
+    icon=ft.Icons.INBOX_ROUNDED,
+    title: str = "No records found",
+    message: str = "There are currently no items matching your criteria.",
+    action_btn: ft.Control = None,
+    colors: dict = None,
+) -> ft.Control:
+    """Standardized modern empty state presentation."""
+    c = colors or LIGHT_COLORS
+    controls = [
+        ft.Container(
+            content=ft.Icon(icon, size=40, color=c["text_muted"]),
+            width=68,
+            height=68,
+            border_radius=34,
+            bgcolor=c["surface_alt"],
+            alignment=ft.Alignment.CENTER,
+        ),
+        ft.Text(title, size=TEXT_LG, weight=ft.FontWeight.BOLD, color=c["text"]),
+        ft.Text(message, size=TEXT_SM, color=c["text_muted"], text_align=ft.TextAlign.CENTER),
+    ]
+    if action_btn:
+        controls.append(ft.Container(height=6))
+        controls.append(action_btn)
+
+    return ft.Container(
+        content=ft.Column(
+            controls=controls,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=8,
+        ),
+        padding=ft.Padding.symmetric(vertical=32, horizontal=20),
+        alignment=ft.Alignment.CENTER,
+    )
+
+
+def build_status_badge(text: str, status_type: str = "neutral", colors: dict = None) -> ft.Container:
+    """Standardized pill badge with professional contrast and typography."""
+    c = colors or LIGHT_COLORS
+    type_map = {
+        "success": (c["success"], c["success_soft"]),
+        "danger": (c["danger"], c["danger_soft"]),
+        "warning": (c["warning"], c["warning_soft"]),
+        "info": (c["info"], c["info_soft"]),
+        "accent": (c["accent"], c["accent_soft"]),
+        "neutral": (c["text_muted"], c["surface_alt"]),
+    }
+    fg, bg = type_map.get(status_type.lower(), type_map["neutral"])
+    return ft.Container(
+        content=ft.Text(text, size=TEXT_XS, weight=ft.FontWeight.BOLD, color=fg),
+        padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+        border_radius=6,
+        bgcolor=bg,
+        border=ft.Border.all(1, ft.Colors.with_opacity(0.25, fg)),
+    )
+
+
 def build_responsive_table(
     columns: list[dict],
     rows: list[list],
     colors: dict,
     empty_message: str = "No records found.",
+    empty_icon=ft.Icons.SEARCH_OFF_ROUNDED,
+    empty_action: ft.Control = None,
     min_width: int = 760,
 ) -> ft.Control:
-    """Builds a full-width responsive table where columns expand proportionally, with horizontal scroll protection."""
+    """Builds a full-width responsive table with elevated desktop typography and horizontal scroll protection."""
     header_cells = []
     for col in columns:
         title = col.get("title", "")
@@ -127,36 +197,39 @@ def build_responsive_table(
         align = col.get("alignment", ft.Alignment.CENTER_LEFT)
         header_cells.append(
             ft.Container(
-                content=ft.Text(title, size=8.5, weight=ft.FontWeight.BOLD, color=colors["text_muted"], no_wrap=True),
+                content=ft.Text(title, size=TEXT_SM, weight=ft.FontWeight.BOLD, color=colors["text_muted"], no_wrap=True),
                 expand=weight,
                 alignment=align,
-                padding=ft.Padding.symmetric(horizontal=4),
+                padding=ft.Padding.symmetric(horizontal=6, vertical=2),
             )
         )
 
     header_row = ft.Container(
         content=ft.Row(controls=header_cells, spacing=0),
         bgcolor=colors["surface_alt"],
-        border_radius=6,
-        padding=ft.Padding.symmetric(horizontal=4, vertical=6),
+        border_radius=8,
+        padding=ft.Padding.symmetric(horizontal=8, vertical=8),
+        border=ft.Border.all(1, colors["border"]),
     )
 
     if not rows:
         return ft.Column(
             controls=[
                 header_row,
-                ft.Container(
-                    content=ft.Text(empty_message, size=11, color=colors["text_muted"]),
-                    alignment=ft.Alignment.CENTER,
-                    padding=20,
+                build_empty_state(
+                    icon=empty_icon,
+                    title="No Records Available",
+                    message=empty_message,
+                    action_btn=empty_action,
+                    colors=colors,
                 ),
             ],
-            spacing=0,
+            spacing=4,
             expand=True,
         )
 
     row_controls = []
-    for row in rows:
+    for idx, row in enumerate(rows):
         cells = []
         for c_idx, cell in enumerate(row):
             col = columns[c_idx] if c_idx < len(columns) else {"weight": 1, "alignment": ft.Alignment.CENTER_LEFT}
@@ -164,16 +237,18 @@ def build_responsive_table(
             align = col.get("alignment", ft.Alignment.CENTER_LEFT)
             cells.append(
                 ft.Container(
-                    content=cell if isinstance(cell, ft.Control) else ft.Text(str(cell or "—"), size=9.5, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                    content=cell if isinstance(cell, ft.Control) else ft.Text(str(cell or "—"), size=TEXT_MD, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
                     expand=weight,
                     alignment=align,
-                    padding=ft.Padding.symmetric(horizontal=4),
+                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
                 )
             )
+        row_bg = colors["surface"] if idx % 2 == 0 else colors["surface_alt"]
         row_container = ft.Container(
             content=ft.Row(controls=cells, spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            padding=ft.Padding.symmetric(horizontal=4, vertical=5),
+            padding=ft.Padding.symmetric(horizontal=8, vertical=7),
             border=ft.Border(bottom=ft.BorderSide(1, colors["border"])),
+            bgcolor=row_bg,
         )
         row_controls.append(row_container)
 

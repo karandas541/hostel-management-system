@@ -22,6 +22,10 @@ from services.mess_service import (
     get_special_diets_list,
     add_special_diet,
     get_mess_staff_shifts,
+    record_food_wastage,
+    get_food_wastage_report,
+    record_kitchen_stock_consumption,
+    get_monthly_mess_expense_report,
 )
 
 
@@ -245,26 +249,26 @@ class MessDashboardSubView(ft.Column):
             content=ft.Row(
                 controls=[
                     ft.Container(
-                        content=ft.Icon(icon, size=16, color=color_val),
-                        padding=8,
-                        border_radius=8,
+                        content=ft.Icon(icon, size=18, color=color_val),
+                        padding=10,
+                        border_radius=10,
                         bgcolor=ft.Colors.with_opacity(0.12, color_val),
                     ),
                     ft.Column(
                         controls=[
-                            ft.Text(title, size=9, color=colors["text_muted"], weight=ft.FontWeight.W_500),
-                            ft.Text(value, size=12.5, weight=ft.FontWeight.BOLD),
-                            ft.Text(subtext, size=8, color=colors["text_muted"], no_wrap=True),
+                            ft.Text(title, size=11.5, color=colors["text_muted"], weight=ft.FontWeight.W_500),
+                            ft.Text(value, size=18, weight=ft.FontWeight.BOLD),
+                            ft.Text(subtext, size=11, color=colors["text_muted"], no_wrap=True),
                         ],
-                        spacing=0,
+                        spacing=1,
                         expand=True,
                     ),
                 ],
-                spacing=8,
+                spacing=10,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            width=175,
-            padding=ft.Padding.symmetric(horizontal=9, vertical=7),
+            width=210,
+            padding=ft.Padding.symmetric(horizontal=12, vertical=10),
             border_radius=10,
             bgcolor=colors["surface"],
             border=ft.Border.all(1, colors["border"]),
@@ -285,6 +289,7 @@ class MessDashboardSubView(ft.Column):
             ("Meal Headcount & Diets", ft.Icons.HOW_TO_REG_ROUNDED),
             ("Dining Reviews & Quality", ft.Icons.REVIEWS_ROUNDED),
             ("Kitchen Staff Shifts", ft.Icons.BADGE_ROUNDED),
+            ("Wastage & Mess Expenses", ft.Icons.DELETE_SWEEP_ROUNDED),
         ]
 
         tabs = []
@@ -335,6 +340,8 @@ class MessDashboardSubView(ft.Column):
             self._render_feedback_and_reviews(colors)
         elif self.active_tab == 5:
             self._render_staff_shifts(colors)
+        elif self.active_tab == 6:
+            self._render_wastage_and_expenses(colors)
 
     # ── TAB 1: Today's Live Kitchen Desk ─────────────────────────────────────
     def _render_today_kitchen_desk(self, colors: dict):
@@ -526,6 +533,11 @@ class MessDashboardSubView(ft.Column):
 
             actions = ft.Row(
                 controls=[
+                    ft.TextButton(
+                        content=ft.Text("Consume", size=8.5, color=ft.Colors.TEAL_600, weight=ft.FontWeight.BOLD),
+                        style=ft.ButtonStyle(padding=0),
+                        on_click=lambda e, i_id=item["id"], i_name=item["item_name"], unit=item["unit"]: self._open_consume_dialog(i_id, i_name, unit),
+                    ),
                     ft.TextButton(
                         content=ft.Text("Update", size=8.5, color=ft.Colors.INDIGO_500, weight=ft.FontWeight.BOLD),
                         style=ft.ButtonStyle(padding=0),
@@ -1103,3 +1115,106 @@ class MessDashboardSubView(ft.Column):
                 self.app_page.update()
         except Exception:
             pass
+
+    def _render_wastage_and_expenses(self, colors: dict):
+        wastage = get_food_wastage_report(actor=self.user)
+        expense = get_monthly_mess_expense_report(actor=self.user)
+
+        summary_strip = ft.Row([
+            self._build_kpi_card("Monthly Groceries", f"₹{expense.get('grocery_purchases_cost', 0):,.0f}", f"Month {expense.get('month', '')}", ft.Icons.SHOPPING_BAG_ROUNDED, ft.Colors.INDIGO_500, colors),
+            self._build_kpi_card("Cost Per Diner", f"₹{expense.get('cost_per_student_monthly', 0):,.0f}", f"{expense.get('active_diners', 0)} Active Diners", ft.Icons.PERSON_ROUNDED, ft.Colors.TEAL_600, colors),
+            self._build_kpi_card("Logged Food Waste", f"{wastage.get('total_waste_kg', 0):.1f} kg", f"Avg {wastage.get('average_waste_per_meal_kg', 0):.1f} kg/entry", ft.Icons.SCALE_ROUNDED, ft.Colors.AMBER_600, colors),
+            self._build_kpi_card("Wastage Loss", f"₹{wastage.get('total_waste_cost', 0):,.0f}", "Estimated Loss", ft.Icons.TRENDING_DOWN_ROUNDED, ft.Colors.RED_500, colors),
+        ], spacing=8, wrap=True)
+
+        rows = []
+        for r in wastage.get("records", []):
+            rows.append([
+                ft.Text(str(r.get("date", "")), size=9.5, weight=ft.FontWeight.BOLD),
+                ft.Text(str(r.get("meal", "")), size=9.5),
+                ft.Text(f"{float(r.get('quantity_kg', 0)):.1f} kg", size=9.5, weight=ft.FontWeight.BOLD, color=ft.Colors.AMBER_700),
+                ft.Text(f"₹{float(r.get('cost', 0)):,.0f}", size=9.5, color=ft.Colors.RED_600),
+                ft.Text(str(r.get("notes", "")), size=9.5, color=colors["text_muted"]),
+            ])
+
+        table = build_responsive_table(
+            columns=[
+                {"title": "DATE", "weight": 15},
+                {"title": "MEAL", "weight": 15},
+                {"title": "WASTE KG", "weight": 15},
+                {"title": "LOSS COST", "weight": 15},
+                {"title": "NOTES", "weight": 40},
+            ],
+            rows=rows,
+            colors=colors,
+            empty_message="No food wastage events logged yet.",
+        )
+
+        self.tab_content_container.controls = [
+            summary_strip,
+            ft.Row([
+                ft.Text("Food Wastage & Kitchen Cost Tracker", size=11, weight=ft.FontWeight.BOLD),
+                ft.FilledButton(
+                    content=ft.Row([ft.Icon(ft.Icons.ADD_ROUNDED, size=12), ft.Text("Record Food Wastage", size=9.5)], spacing=3),
+                    style=ft.ButtonStyle(bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE, padding=ft.Padding.symmetric(horizontal=10, vertical=5)),
+                    on_click=lambda _: self._open_wastage_dialog(),
+                ),
+            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.Container(content=table, padding=10, border_radius=8, bgcolor=colors["surface"], border=ft.Border.all(1, colors["border"])),
+        ]
+
+    def _open_consume_dialog(self, item_id: int, item_name: str, unit: str):
+        qty_f = ft.TextField(label=f"Quantity Consumed ({unit})", value="1", keyboard_type=ft.KeyboardType.NUMBER, dense=True)
+        notes_f = ft.TextField(label="Kitchen Usage Note", value="Daily Meal Prep", dense=True)
+
+        def _submit(_):
+            try:
+                q = float(qty_f.value or 0)
+            except ValueError:
+                q = 0.0
+            ok, msg = record_kitchen_stock_consumption(item_id, q, (notes_f.value or "").strip(), actor=self.user)
+            self._close_dialog(dlg)
+            self._show_toast(msg, is_err=not ok)
+            if ok:
+                self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text(f"Consume Pantry Stock: {item_name}", weight=ft.FontWeight.BOLD, size=14),
+            content=ft.Container(ft.Column([qty_f, notes_f], spacing=8, tight=True), width=360),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dialog(dlg)),
+                ft.FilledButton("Deduct Stock", on_click=_submit, bgcolor=ft.Colors.TEAL_700, color=ft.Colors.WHITE),
+            ],
+        )
+        self._open_dialog(dlg)
+
+    def _open_wastage_dialog(self):
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        date_f = ft.TextField(label="Date (YYYY-MM-DD)", value=today_str, dense=True)
+        meal_dd = ft.Dropdown(label="Meal", value="Lunch", options=[ft.dropdown.Option("Breakfast"), ft.dropdown.Option("Lunch"), ft.dropdown.Option("Snacks"), ft.dropdown.Option("Dinner")], dense=True)
+        kg_f = ft.TextField(label="Quantity Wasted (kg)", value="2.5", keyboard_type=ft.KeyboardType.NUMBER, dense=True)
+        cost_f = ft.TextField(label="Estimated Monetary Loss (₹)", value="350", keyboard_type=ft.KeyboardType.NUMBER, dense=True)
+        notes_f = ft.TextField(label="Cause / Notes", dense=True)
+
+        def _submit(_):
+            try:
+                kg = float(kg_f.value or 0)
+                cost = float(cost_f.value or 0)
+            except ValueError:
+                self._show_toast("Invalid numeric weight/cost.", is_err=True)
+                return
+            ok, msg = record_food_wastage((date_f.value or today_str).strip(), meal_dd.value or "Lunch", kg, cost, (notes_f.value or "").strip(), actor=self.user)
+            self._close_dialog(dlg)
+            self._show_toast(msg, is_err=not ok)
+            if ok:
+                self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Log Kitchen Food Wastage", weight=ft.FontWeight.BOLD, size=14),
+            content=ft.Container(ft.Column([date_f, meal_dd, kg_f, cost_f, notes_f], spacing=8, tight=True), width=380),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dialog(dlg)),
+                ft.FilledButton("Save Entry", on_click=_submit, bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
+            ],
+        )
+        self._open_dialog(dlg)

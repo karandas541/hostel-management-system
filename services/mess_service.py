@@ -4,6 +4,7 @@ Provides weekly meal schedules, day-by-day menu inspection, and updates
 with Role-Based Access Control (Admin / Warden and Owner).
 """
 
+from datetime import datetime
 from database import get_connection
 from utils.authorization import require_role
 
@@ -630,3 +631,138 @@ def get_mess_staff_shifts(actor=None) -> list[dict]:
         ]
     finally:
         conn.close()
+
+
+# ── Mess Feature Expansion: Food Wastage, Kitchen Consumption, Monthly Expense ──
+
+def record_food_wastage(waste_date: str, meal_type: str, waste_quantity_kg: float, waste_cost: float, notes: str = "", actor=None) -> tuple[bool, str]:
+    """Record daily post-meal food wastage for sustainability tracking and cost analysis."""
+    require_role(actor, "admin", "owner", "mess")
+    if float(waste_quantity_kg) < 0:
+        return False, "Wastage quantity cannot be negative."
+
+    staff_id = actor.get("id") if actor else None
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO mess_food_wastage (waste_date, meal_type, waste_quantity_kg, waste_cost, recorded_by, notes)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """,
+            (waste_date.strip(), meal_type.strip(), float(waste_quantity_kg), float(waste_cost), staff_id, notes.strip())
+        )
+        conn.commit()
+        return True, f"Recorded {waste_quantity_kg:.1f} kg food wastage for {meal_type} on {waste_date}."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to log food wastage: {e}"
+    finally:
+        conn.close()
+
+def get_food_wastage_report(actor=None) -> dict:
+    """Retrieve food wastage analytics, total kilograms, and estimated monetary loss."""
+    require_role(actor, "admin", "owner", "mess")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        rows = cur.execute(
+            """
+            SELECT id, waste_date, meal_type, waste_quantity_kg, waste_cost, notes, created_at
+            FROM mess_food_wastage
+            ORDER BY waste_date DESC, id DESC LIMIT 30;
+            """
+        ).fetchall()
+
+        total_kg = sum(float(r[3]) for r in rows)
+        total_cost = sum(float(r[4]) for r in rows)
+        avg_kg = (total_kg / len(rows)) if rows else 0.0
+
+        return {
+            "total_waste_kg": round(total_kg, 1),
+            "total_waste_cost": round(total_cost, 2),
+            "average_waste_per_meal_kg": round(avg_kg, 1),
+            "records": [
+                {
+                    "id": r[0],
+                    "date": r[1],
+                    "meal": r[2],
+                    "quantity_kg": r[3],
+                    "cost": r[4],
+                    "notes": r[5] or "Standard dining leftover",
+                    "logged_at": str(r[6])[:16] if r[6] else "—",
+                }
+                for r in rows
+            ]
+        }
+    finally:
+        conn.close()
+
+def record_kitchen_stock_consumption(item_id: int, quantity_used: float, notes: str = "", actor=None) -> tuple[bool, str]:
+    """Deduct raw material consumption for daily kitchen food preparation."""
+    require_role(actor, "admin", "owner", "mess")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        row = cur.execute("SELECT item_name, current_stock, unit FROM mess_inventory WHERE id = ?;", (item_id,)).fetchone()
+        if not row:
+            return False, f"Kitchen pantry item #{item_id} not found."
+
+        name, curr_stock, unit = row
+        if curr_stock < quantity_used:
+            return False, f"Insufficient stock: {curr_stock} {unit} available, but {quantity_used} {unit} requested."
+
+        new_stock = curr_stock - quantity_used
+        status = "Low Stock" if new_stock <= 10.0 else "In Stock"
+
+        cur.execute(
+            "UPDATE mess_inventory SET current_stock = ?, status = ? WHERE id = ?;",
+            (new_stock, status, item_id)
+        )
+        conn.commit()
+        return True, f"Consumed {quantity_used} {unit} of {name}. Remaining: {new_stock} {unit} ({status})."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to record consumption: {e}"
+    finally:
+        conn.close()
+
+def get_monthly_mess_expense_report(month: str = None, actor=None) -> dict:
+    """Aggregate total kitchen operational expenses, grocery purchases, and food wastage."""
+    require_role(actor, "admin", "owner", "mess", "accountant")
+    if not month:
+        month = datetime.now().strftime("%Y-%m")
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        # Mess expenses from hostel_expenses
+        exp_row = cur.execute(
+            "SELECT COALESCE(SUM(amount), 0.0) FROM hostel_expenses WHERE category IN ('Mess & Groceries', 'Mess & Dining') AND expense_date LIKE ?;",
+            (f"{month}%",)
+        ).fetchone()
+        grocery_expense = float(exp_row[0]) if exp_row else 0.0
+
+        # Wastage cost in this month
+        waste_row = cur.execute(
+            "SELECT COALESCE(SUM(waste_cost), 0.0), COALESCE(SUM(waste_quantity_kg), 0.0) FROM mess_food_wastage WHERE waste_date LIKE ?;",
+            (f"{month}%",)
+        ).fetchone()
+        waste_loss = float(waste_row[0]) if waste_row else 0.0
+        waste_kg = float(waste_row[1]) if waste_row else 0.0
+
+        # Active student meal consumers
+        student_count = cur.execute("SELECT COUNT(*) FROM students WHERE status = 'Active';").fetchone()[0]
+        cost_per_student = (grocery_expense / student_count) if student_count > 0 else 0.0
+
+        return {
+            "month": month,
+            "grocery_purchases_cost": grocery_expense,
+            "food_wastage_loss": waste_loss,
+            "total_wastage_kg": waste_kg,
+            "active_diners": student_count,
+            "cost_per_student_monthly": round(cost_per_student, 2),
+        }
+    finally:
+        conn.close()
+

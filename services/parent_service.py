@@ -379,3 +379,181 @@ def get_parent_welfare_concerns(actor: dict) -> list[dict]:
         return result
     finally:
         conn.close()
+
+
+# ── Parent Feature Expansion: Warden Messaging, Meetings, Gate Movement ──
+
+def send_parent_warden_message(actor: dict, message_text: str) -> tuple[bool, str]:
+    """Send direct communication message from Parent to Warden Desk."""
+    verified = require_role(actor, "parent", "admin")
+    student_db_id, student_code = resolve_student(verified)
+
+    msg = (message_text or "").strip()
+    if not msg:
+        return False, "Message text cannot be empty."
+
+    parent_user_id = verified.get("id") or 0
+    sender_role = verified.get("role", "parent")
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO parent_communications (parent_user_id, student_id, sender_role, message_text, status)
+            VALUES (?, ?, ?, ?, 'Sent');
+            """,
+            (parent_user_id, student_db_id, sender_role, msg)
+        )
+        conn.commit()
+        return True, "Message delivered to Warden Desk."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to send message: {e}"
+    finally:
+        conn.close()
+
+def get_parent_warden_messages(actor: dict) -> list[dict]:
+    """Retrieve communication thread between parent and hostel warden."""
+    verified = require_role(actor, "parent", "admin", "owner")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        if verified["role"] == "parent":
+            student_db_id, _ = resolve_student(verified)
+            rows = cur.execute(
+                """
+                SELECT id, sender_role, message_text, status, created_at
+                FROM parent_communications
+                WHERE student_id = ?
+                ORDER BY id ASC;
+                """,
+                (student_db_id,)
+            ).fetchall()
+        else:
+            rows = cur.execute(
+                """
+                SELECT pc.id, pc.sender_role, pc.message_text, pc.status, pc.created_at, s.name, s.student_id
+                FROM parent_communications pc
+                JOIN students s ON s.id = pc.student_id
+                ORDER BY pc.id DESC;
+                """
+            ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "sender_role": r[1],
+                "message": r[2],
+                "status": r[3],
+                "created_at": r[4],
+                "student_name": r[5] if len(r) > 5 else "",
+                "student_code": r[6] if len(r) > 6 else "",
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+def schedule_parent_meeting(actor: dict, meeting_date: str, meeting_time: str, purpose: str) -> tuple[bool, str]:
+    """Schedule in-person or telephonic parent conference with hostel warden."""
+    verified = require_role(actor, "parent", "admin")
+    student_db_id, student_code = resolve_student(verified)
+
+    if not meeting_date.strip() or not purpose.strip():
+        return False, "Meeting date and purpose are required."
+
+    parent_user_id = verified.get("id") or 0
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO parent_meetings (parent_user_id, student_id, meeting_date, meeting_time, purpose, status)
+            VALUES (?, ?, ?, ?, ?, 'Scheduled');
+            """,
+            (parent_user_id, student_db_id, meeting_date.strip(), (meeting_time or "11:00 AM").strip(), purpose.strip())
+        )
+        conn.commit()
+        return True, "Parent meeting appointment request registered with Warden Desk."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to schedule meeting: {e}"
+    finally:
+        conn.close()
+
+def get_parent_meetings(actor: dict) -> list[dict]:
+    """Retrieve scheduled parent meetings."""
+    verified = require_role(actor, "parent", "admin", "receptionist", "owner")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        if verified["role"] == "parent":
+            student_db_id, _ = resolve_student(verified)
+            rows = cur.execute(
+                """
+                SELECT id, meeting_date, meeting_time, purpose, status, created_at, remarks
+                FROM parent_meetings
+                WHERE student_id = ?
+                ORDER BY id DESC;
+                """,
+                (student_db_id,)
+            ).fetchall()
+        else:
+            rows = cur.execute(
+                """
+                SELECT pm.id, pm.meeting_date, pm.meeting_time, pm.purpose, pm.status, pm.created_at, pm.remarks, s.name, s.student_id
+                FROM parent_meetings pm
+                JOIN students s ON s.id = pm.student_id
+                ORDER BY pm.id DESC;
+                """
+            ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "date": r[1],
+                "time": r[2],
+                "purpose": r[3],
+                "status": r[4],
+                "created_at": r[5],
+                "remarks": r[6] or "Meeting Confirmed with Warden",
+                "student_name": r[7] if len(r) > 7 else "",
+                "student_code": r[8] if len(r) > 8 else "",
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+def get_child_gate_movements(actor: dict) -> list[dict]:
+    """Retrieve detailed campus entry, exit and gate movements for the ward."""
+    verified = require_role(actor, "parent", "admin", "guard")
+    student_db_id, student_code = resolve_student(verified)
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        # Query attendance and gate passes
+        rows = cur.execute(
+            """
+            SELECT attendance_date, entry_time, exit_time, remarks
+            FROM attendance
+            WHERE student_id = ?
+            ORDER BY attendance_date DESC, id DESC
+            LIMIT 15;
+            """,
+            (student_db_id,)
+        ).fetchall()
+        return [
+            {
+                "date": r[0],
+                "entry": r[1] or "Inside Hostel",
+                "exit": r[2] or "Checked In",
+                "status": "Verified Gate Movement" if r[1] else "Out on Campus Pass",
+                "remarks": r[3] or "Regular biometric check",
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+

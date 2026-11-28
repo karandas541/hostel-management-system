@@ -2,7 +2,19 @@
 
 import flet as ft
 from datetime import datetime
-from services.student_service import get_student_dashboard_data, update_student_contact
+from services.student_service import (
+    get_student_dashboard_data,
+    update_student_contact,
+    generate_student_qr_gate_pass,
+    get_student_active_gate_pass,
+    request_room_change,
+    get_student_room_change_requests,
+    report_lost_item,
+    get_lost_and_found_items,
+    get_hostel_events,
+)
+from services.leave_service import apply_leave, get_all_leaves
+from services.receptionist_service import get_student_documents
 from services.complaint_service import add_complaint
 from utils.validators import validate_real_mobile_phone, validate_real_gmail
 from flet_views.theme import get_colors, attach_date_picker, build_responsive_table
@@ -300,27 +312,28 @@ class StudentDashboardSubView(ft.Column):
         return ft.Row(
             controls=[card1, card2, card3, card4],
             spacing=14,
+            wrap=True,
         )
 
     def _stat_card(self, title: str, val: str, sub: str, icon: str, accent: str, colors: dict, on_click=None) -> ft.Control:
         return ft.Container(
             content=ft.Row(
                 controls=[
-                    ft.Container(width=3, height=36, border_radius=2, bgcolor=accent),
+                    ft.Container(width=4, height=42, border_radius=2, bgcolor=accent),
                     ft.Column(
                         controls=[
-                            ft.Text(title, size=9.5, weight=ft.FontWeight.BOLD, color=colors["text_muted"]),
-                            ft.Text(val, size=14, weight=ft.FontWeight.BOLD, color=colors["text"]),
-                            ft.Text(sub, size=10, color=colors["text_muted"], no_wrap=True),
+                            ft.Text(title, size=11, weight=ft.FontWeight.BOLD, color=colors["text_muted"]),
+                            ft.Text(val, size=18, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(sub, size=11.5, color=colors["text_muted"], no_wrap=True),
                         ],
-                        spacing=1,
+                        spacing=2,
                         expand=True,
                     ),
                     ft.Container(
-                        content=ft.Icon(icon, size=16, color=accent),
-                        width=32,
-                        height=32,
-                        border_radius=8,
+                        content=ft.Icon(icon, size=18, color=accent),
+                        width=38,
+                        height=38,
+                        border_radius=10,
                         bgcolor=ft.Colors.with_opacity(0.12, accent),
                         alignment=ft.Alignment.CENTER,
                     ),
@@ -328,8 +341,8 @@ class StudentDashboardSubView(ft.Column):
                 spacing=10,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            expand=True,
-            padding=10,
+            width=230,
+            padding=12,
             border_radius=10,
             bgcolor=colors["surface"],
             border=ft.Border.all(1, colors["border"]),
@@ -347,6 +360,8 @@ class StudentDashboardSubView(ft.Column):
             ("Complaints", ft.Icons.REPORT_PROBLEM_OUTLINED),
             ("Mess Menu", ft.Icons.RESTAURANT_MENU_ROUNDED),
             ("Notices", ft.Icons.CAMPAIGN_ROUNDED),
+            ("Gate Pass & ID", ft.Icons.QR_CODE_2_ROUNDED),
+            ("Events & Lost/Found", ft.Icons.EVENT_NOTE_ROUNDED),
         ]
 
         def get_tab_content(idx: int):
@@ -364,6 +379,10 @@ class StudentDashboardSubView(ft.Column):
                 return self._tab_mess_menu(colors)
             elif idx == 6:
                 return self._tab_notices_and_rules(announcements, colors)
+            elif idx == 7:
+                return self._tab_gatepass_and_id(student, room, colors)
+            elif idx == 8:
+                return self._tab_events_and_lost_found(colors)
             return ft.Text("View under construction.")
 
         self.tab_buttons = []
@@ -1363,6 +1382,383 @@ class StudentDashboardSubView(ft.Column):
                 spacing=4,
             ),
         )
+
+    def _tab_gatepass_and_id(self, student: dict, room: dict, colors: dict) -> ft.Control:
+        s_name = student.get("name", "Student")
+        s_code = student.get("student_id", "STU000")
+        s_db_id = student.get("id")
+        r_num = (room or {}).get("room_number") or student.get("room_number") or "Unassigned"
+        initials = "".join([p[0] for p in s_name.split()[:2]]).upper() or "ST"
+
+        id_card = ft.Container(
+            content=ft.Row([
+                ft.Container(
+                    content=ft.Text(initials, size=20, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                    width=56,
+                    height=56,
+                    border_radius=14,
+                    bgcolor=ft.Colors.INDIGO_600,
+                    alignment=ft.Alignment.CENTER,
+                ),
+                ft.Column([
+                    ft.Row([
+                        ft.Text("DIGITAL HOSTEL RESIDENT ID", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_500),
+                        ft.Container(
+                            content=ft.Text("VERIFIED", size=8.5, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_600),
+                            padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                            border_radius=6,
+                            bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.GREEN_600),
+                        ),
+                    ], spacing=6),
+                    ft.Text(f"{s_name} ({s_code})", size=14, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(f"Room: {r_num} • Course: {student.get('course', 'Hostel Resident')} • Phone: {student.get('phone', 'N/A')}", size=10.5, color=colors["text_muted"]),
+                    ft.Text(f"Emergency Guardian: {student.get('guardian_phone') or student.get('emergency_contact') or 'N/A'}", size=10, color=colors["text_muted"]),
+                ], spacing=2, expand=True),
+            ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=14,
+            border_radius=12,
+            bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1.5, ft.Colors.INDIGO_400),
+        )
+
+        # Active QR Gate Pass
+        active_pass = None
+        try:
+            active_pass = get_student_active_gate_pass(actor=self.user)
+        except Exception:
+            active_pass = None
+
+        def _gen_qr(_):
+            try:
+                res = generate_student_qr_gate_pass(actor=self.user, pass_type="Gate Pass")
+                self._show_toast(f"QR Gate Pass Generated: {res.get('token', '')}")
+                self.load_data()
+            except Exception as ex:
+                self._show_toast(f"Could not generate QR pass: {ex}", is_err=True)
+
+        qr_box = ft.Container(
+            content=ft.Row([
+                ft.Container(
+                    content=ft.Icon(ft.Icons.QR_CODE_2_ROUNDED, size=44, color=ft.Colors.TEAL_600 if active_pass else colors["text_muted"]),
+                    width=64,
+                    height=64,
+                    border_radius=10,
+                    bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.TEAL_600 if active_pass else ft.Colors.GREY_500),
+                    alignment=ft.Alignment.CENTER,
+                ),
+                ft.Column([
+                    ft.Text("Active Security QR Gate Pass", size=12.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Text(
+                        f"Token: {active_pass['token']} • Type: {active_pass['pass_type']} • Valid Until: {active_pass['valid_until']}"
+                        if active_pass else "No active QR Gate Pass currently issued. Generate one before campus exit.",
+                        size=10.5,
+                        color=ft.Colors.TEAL_600 if active_pass else colors["text_muted"],
+                    ),
+                ], spacing=3, expand=True),
+                ft.FilledButton(
+                    content=ft.Row([ft.Icon(ft.Icons.QR_CODE_SCANNER_ROUNDED, size=14, color=ft.Colors.WHITE), ft.Text("Generate QR Pass", size=11, color=ft.Colors.WHITE, weight=ft.FontWeight.BOLD)], spacing=4),
+                    style=ft.ButtonStyle(bgcolor=ft.Colors.TEAL_700, shape=ft.RoundedRectangleBorder(radius=8)),
+                    on_click=_gen_qr,
+                ),
+            ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=14,
+            border_radius=12,
+            bgcolor=colors["surface_alt"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+        # Leaves Section
+        leaves = []
+        try:
+            leaves = get_all_leaves(actor=self.user)
+        except Exception:
+            leaves = []
+        leave_rows = []
+        for lv in leaves[:6]:
+            st_text = str(lv[10] or "Pending")
+            st_col = ft.Colors.GREEN_600 if st_text == "Approved" else ft.Colors.RED_500 if st_text == "Rejected" else ft.Colors.AMBER_600
+            leave_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Column([
+                            ft.Text(f"{lv[3]} ({lv[4]} to {lv[5]} • {lv[6]} days)", size=11, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(f"Reason: {lv[7]} | Destination: {lv[8] or 'Home'}", size=10, color=colors["text_muted"]),
+                        ], spacing=1, expand=True),
+                        ft.Text(st_text.upper(), size=9.5, weight=ft.FontWeight.BOLD, color=st_col),
+                    ], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    padding=8,
+                    border_radius=8,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+            )
+        if not leave_rows:
+            leave_rows.append(ft.Text("No leave applications recorded yet.", size=11, color=colors["text_muted"]))
+
+        # Room Change Requests Section
+        room_reqs = []
+        try:
+            room_reqs = get_student_room_change_requests(actor=self.user)
+        except Exception:
+            room_reqs = []
+        req_rows = []
+        for rr in room_reqs[:5]:
+            st_text = rr.get("status", "Pending")
+            st_col = ft.Colors.GREEN_600 if st_text == "Approved" else ft.Colors.RED_500 if st_text == "Rejected" else ft.Colors.AMBER_600
+            req_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Column([
+                            ft.Text(f"Requested: {rr.get('requested_type', '')} • {str(rr.get('created_at', ''))[:10]}", size=11, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(f"Reason: {rr.get('reason', '')} ({rr.get('resolution_notes', '')})", size=10, color=colors["text_muted"]),
+                        ], spacing=1, expand=True),
+                        ft.Text(st_text.upper(), size=9.5, weight=ft.FontWeight.BOLD, color=st_col),
+                    ], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    padding=8,
+                    border_radius=8,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+            )
+        if not req_rows:
+            req_rows.append(ft.Text("No room change requests submitted.", size=11, color=colors["text_muted"]))
+
+        # Documents Verification Section
+        docs = get_student_documents(s_db_id) if s_db_id else []
+        doc_rows = []
+        for d in docs[:6]:
+            st_text = d.get("status", "Pending")
+            st_col = ft.Colors.GREEN_600 if st_text == "Verified" else ft.Colors.RED_500 if st_text == "Rejected" else ft.Colors.AMBER_600
+            doc_rows.append(
+                ft.Row([
+                    ft.Icon(ft.Icons.DESCRIPTION_ROUNDED, size=14, color=ft.Colors.INDIGO_500),
+                    ft.Text(f"{d.get('doc_type', '')} ({d.get('file_name', '')})", size=10.5, color=colors["text"], expand=True),
+                    ft.Text(st_text.upper(), size=9.5, weight=ft.FontWeight.BOLD, color=st_col),
+                ], spacing=6)
+            )
+        if not doc_rows:
+            doc_rows.append(ft.Text("No onboarding documents uploaded at reception yet.", size=11, color=colors["text_muted"]))
+
+        return ft.Column([
+            id_card,
+            qr_box,
+            ft.Container(
+                content=ft.Column([
+                    ft.Row([
+                        ft.Text("Leave Applications & Home Outpass", size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ft.FilledButton(
+                            "Apply Leave",
+                            style=ft.ButtonStyle(bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=6)),
+                            on_click=lambda _: self._open_apply_leave_dialog(s_code),
+                        ),
+                    ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                    ft.Column(leave_rows, spacing=6),
+                ], spacing=8),
+                padding=14,
+                border_radius=12,
+                bgcolor=colors["surface_alt"],
+                border=ft.Border.all(1, colors["border"]),
+            ),
+            ft.Container(
+                content=ft.Column([
+                    ft.Row([
+                        ft.Text("Room Transfer Requests", size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ft.FilledButton(
+                            "Request Room Change",
+                            style=ft.ButtonStyle(bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=6)),
+                            on_click=lambda _: self._open_room_change_dialog(),
+                        ),
+                    ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                    ft.Column(req_rows, spacing=6),
+                ], spacing=8),
+                padding=14,
+                border_radius=12,
+                bgcolor=colors["surface_alt"],
+                border=ft.Border.all(1, colors["border"]),
+            ),
+            ft.Container(
+                content=ft.Column([
+                    ft.Text("Admission & Identity Documents Status", size=13, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Column(doc_rows, spacing=5),
+                ], spacing=8),
+                padding=14,
+                border_radius=12,
+                bgcolor=colors["surface_alt"],
+                border=ft.Border.all(1, colors["border"]),
+            ),
+        ], spacing=12)
+
+    def _tab_events_and_lost_found(self, colors: dict) -> ft.Control:
+        events = []
+        try:
+            events = get_hostel_events(actor=self.user)
+        except Exception:
+            events = []
+        event_rows = []
+        for ev in events[:8]:
+            event_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Icon(ft.Icons.EVENT_AVAILABLE_ROUNDED, size=18, color=ft.Colors.INDIGO_500),
+                        ft.Column([
+                            ft.Text(f"{ev.get('title', '')} ({ev.get('event_type', 'Event')})", size=11.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(f"{ev.get('event_date', '')} • {ev.get('start_time', '')}–{ev.get('end_time', '')} • {ev.get('location', 'Campus')} ({ev.get('organizer', '')})", size=10, color=colors["text_muted"]),
+                            ft.Text(ev.get("description", ""), size=10, color=colors["text_muted"]),
+                        ], spacing=2, expand=True),
+                    ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.START),
+                    padding=10,
+                    border_radius=8,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+            )
+        if not event_rows:
+            event_rows.append(ft.Text("No upcoming hostel events scheduled.", size=11, color=colors["text_muted"]))
+
+        lf_items = []
+        try:
+            lf_items = get_lost_and_found_items(actor=self.user)
+        except Exception:
+            lf_items = []
+        lf_rows = []
+        for it in lf_items[:10]:
+            st_text = it.get("status", "Lost")
+            st_col = ft.Colors.GREEN_600 if st_text in ("Claimed", "Returned") else ft.Colors.AMBER_600
+            lf_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Icon(ft.Icons.WORK_OUTLINE_ROUNDED, size=18, color=st_col),
+                        ft.Column([
+                            ft.Text(f"{it.get('item_name', '')} ({it.get('category', '')})", size=11.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(f"Location: {it.get('location', '')} • Reported by {it.get('reported_by', '')} • {it.get('description', '')}", size=10, color=colors["text_muted"]),
+                        ], spacing=1, expand=True),
+                        ft.Text(st_text.upper(), size=9.5, weight=ft.FontWeight.BOLD, color=st_col),
+                    ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    padding=10,
+                    border_radius=8,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+            )
+        if not lf_rows:
+            lf_rows.append(ft.Text("No lost or found items registered.", size=11, color=colors["text_muted"]))
+
+        return ft.Column([
+            ft.Container(
+                content=ft.Column([
+                    ft.Text("Hostel Events & Community Calendar", size=13.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                    ft.Column(event_rows, spacing=6),
+                ], spacing=8),
+                padding=14,
+                border_radius=12,
+                bgcolor=colors["surface_alt"],
+                border=ft.Border.all(1, colors["border"]),
+            ),
+            ft.Container(
+                content=ft.Column([
+                    ft.Row([
+                        ft.Text("Campus Lost & Found Register", size=13.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                        ft.FilledButton(
+                            "Report Lost/Found Item",
+                            style=ft.ButtonStyle(bgcolor=ft.Colors.AMBER_700, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=6)),
+                            on_click=lambda _: self._open_lost_found_dialog(),
+                        ),
+                    ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                    ft.Column(lf_rows, spacing=6),
+                ], spacing=8),
+                padding=14,
+                border_radius=12,
+                bgcolor=colors["surface_alt"],
+                border=ft.Border.all(1, colors["border"]),
+            ),
+        ], spacing=12)
+
+    def _open_apply_leave_dialog(self, student_code: str):
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        type_dd = ft.Dropdown(label="Leave Type", value="Home Visit", options=[ft.dropdown.Option("Home Visit"), ft.dropdown.Option("Medical Leave"), ft.dropdown.Option("Local Outing"), ft.dropdown.Option("Academic Event")], dense=True)
+        start_f = ft.TextField(label="Start Date (YYYY-MM-DD)", value=today_str, dense=True)
+        end_f = ft.TextField(label="End Date (YYYY-MM-DD)", value=today_str, dense=True)
+        dest_f = ft.TextField(label="Destination / Address", dense=True)
+        reason_f = ft.TextField(label="Reason", multiline=True, min_lines=2, dense=True)
+
+        def _submit(_):
+            ok, msg = apply_leave(
+                student_id=student_code,
+                leave_type=type_dd.value or "Home Visit",
+                start_date=start_f.value or today_str,
+                end_date=end_f.value or today_str,
+                reason=reason_f.value or "",
+                destination_address=dest_f.value or "",
+                actor=self.user,
+            )
+            self._close_dlg(dlg)
+            self._show_toast(msg, is_err=not ok)
+            if ok:
+                self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Apply for Hostel Leave", weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([type_dd, start_f, end_f, dest_f, reason_f], spacing=8, tight=True), width=400),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dlg(dlg)),
+                ft.FilledButton("Submit Application", on_click=_submit, bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE),
+            ],
+        )
+        self.app_page.overlay.append(dlg)
+        dlg.open = True
+        self.app_page.update()
+
+    def _open_room_change_dialog(self):
+        room_dd = ft.Dropdown(label="Preferred Room Type", value="Single AC", options=[ft.dropdown.Option("Single AC"), ft.dropdown.Option("Single Non-AC"), ft.dropdown.Option("Double Sharing"), ft.dropdown.Option("Triple Sharing")], dense=True)
+        reason_f = ft.TextField(label="Transfer Justification", multiline=True, min_lines=2, dense=True)
+
+        def _submit(_):
+            try:
+                res = request_room_change(actor=self.user, requested_room_type=room_dd.value or "Double Sharing", reason=reason_f.value or "")
+                self._close_dlg(dlg)
+                self._show_toast(f"Room transfer request #{res.get('request_id', '')} sent to Warden.")
+                self.load_data()
+            except Exception as ex:
+                self._show_toast(str(ex), is_err=True)
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Request Room Transfer", weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([room_dd, reason_f], spacing=8, tight=True), width=380),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dlg(dlg)),
+                ft.FilledButton("Submit Request", on_click=_submit, bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
+            ],
+        )
+        self.app_page.overlay.append(dlg)
+        dlg.open = True
+        self.app_page.update()
+
+    def _open_lost_found_dialog(self):
+        name_f = ft.TextField(label="Item Name", dense=True)
+        cat_dd = ft.Dropdown(label="Category", value="Electronics", options=[ft.dropdown.Option("Electronics"), ft.dropdown.Option("ID / Keys"), ft.dropdown.Option("Books / Bags"), ft.dropdown.Option("Clothing"), ft.dropdown.Option("Other")], dense=True)
+        loc_f = ft.TextField(label="Last Seen / Found Location", dense=True)
+        desc_f = ft.TextField(label="Description", multiline=True, min_lines=2, dense=True)
+
+        def _submit(_):
+            try:
+                res = report_lost_item(actor=self.user, item_name=name_f.value or "", category=cat_dd.value or "Electronics", description=desc_f.value or "", found_location=loc_f.value or "")
+                self._close_dlg(dlg)
+                self._show_toast(f"Item logged (#{res.get('id', '')}) in Campus Lost & Found.")
+                self.load_data()
+            except Exception as ex:
+                self._show_toast(str(ex), is_err=True)
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Report Lost or Found Item", weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([name_f, cat_dd, loc_f, desc_f], spacing=8, tight=True), width=380),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dlg(dlg)),
+                ft.FilledButton("Register Item", on_click=_submit, bgcolor=ft.Colors.AMBER_700, color=ft.Colors.WHITE),
+            ],
+        )
+        self.app_page.overlay.append(dlg)
+        dlg.open = True
+        self.app_page.update()
 
     # ── Helpers & Modals ───────────────────────────────────────────────────────
     def _toggle_theme(self):

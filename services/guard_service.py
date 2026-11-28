@@ -5,6 +5,7 @@ real-time campus perimeter telemetry, visitor logging, and curfew alerts.
 
 from datetime import datetime
 import sqlite3
+import re
 from database import get_connection
 from utils.authorization import require_role
 from services.attendance_service import mark_entry, mark_exit
@@ -300,6 +301,18 @@ def record_visitor_entry(
             )
         )
         conn.commit()
+        # Phase 9 ERP Workflow: Visitor Arrival Alert to Student & Parent
+        try:
+            if s_code:
+                from services.erp_integration_service import workflow_on_visitor_checked_in
+                workflow_on_visitor_checked_in(
+                    visitor_name=v_name,
+                    student_code=s_code,
+                    purpose=v_purpose,
+                    actor=actor
+                )
+        except Exception:
+            pass
         return True, f"Visitor pass issued for {v_name}."
     except sqlite3.Error as e:
         conn.rollback()
@@ -454,12 +467,80 @@ def save_guard_shift_note(note_text: str, actor=None) -> tuple[bool, str]:
         conn.close()
 
 
+def get_courier_parcels(actor=None) -> list[dict]:
+    """Retrieve all courier parcels deposited at the security gate."""
+    require_role(actor, "admin", "owner", "guard", "receptionist")
+    conn = get_connection()
+    try:
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT id, tracking_number, recipient_student_id, recipient_name,
+                   recipient_room, courier_company, arrival_date, collected_at,
+                   status, received_by_staff_id, notes
+            FROM courier_parcels
+            ORDER BY id DESC
+        """)
+        rows = cur.fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def update_courier_parcel_status(parcel_id: int, status: str, actor=None) -> tuple[bool, str]:
+    """Update courier parcel status (e.g. Collected)."""
+    require_role(actor, "admin", "owner", "guard", "receptionist")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        collected_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S") if status.lower() == "collected" else None
+        cur.execute("""
+            UPDATE courier_parcels
+            SET status = ?, collected_at = COALESCE(?, collected_at)
+            WHERE id = ?
+        """, (status, collected_at, parcel_id))
+        conn.commit()
+        if cur.rowcount == 0:
+            return False, f"Parcel #{parcel_id} not found."
+        return True, f"Parcel #{parcel_id} status updated to {status}."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to update parcel status: {e}"
+    finally:
+        conn.close()
+
+
 def record_quick_delivery(student_code: str, courier_name: str, package_type: str, actor=None) -> tuple[bool, str]:
     """Quick 1-click delivery parcel registration at the security gate."""
-    require_role(actor, "admin", "owner", "guard")
+    require_role(actor, "admin", "owner", "guard", "receptionist")
     s_code = (student_code or "").strip().upper()
     c_name = (courier_name or "Courier Service").strip()
     p_type = (package_type or "Parcel / Box").strip()
+
+    # Also persist into courier_parcels table for full tracking
+    conn = get_connection()
+    try:
+        stu_row = conn.execute(
+            "SELECT id, name, room_number FROM students WHERE UPPER(student_id) = ? OR UPPER(name) LIKE ?",
+            (s_code, f"%{s_code}%")
+        ).fetchone()
+        stu_id = stu_row[0] if stu_row else None
+        stu_name = stu_row[1] if stu_row else s_code
+        stu_room = str(stu_row[2]) if (stu_row and stu_row[2]) else "Reception"
+        import random
+        clean_prefix = re.sub(r'[^A-Z]', '', c_name[:4].upper()) or "COURIER"
+        trk = f"TRK-{clean_prefix}-{random.randint(1000, 9999)}"
+        g_id = actor.get("id") if actor else None
+        conn.execute("""
+            INSERT INTO courier_parcels (tracking_number, recipient_student_id, recipient_name, recipient_room, courier_company, status, received_by_staff_id, notes)
+            VALUES (?, ?, ?, ?, ?, 'Pending', ?, ?)
+        """, (trk, stu_id, stu_name, stu_room, c_name, g_id, f"Package Type: {p_type}"))
+        conn.commit()
+    except Exception as e:
+        # Graceful fallback: do not fail visitor entry if courier_parcels insert fails
+        pass
+    finally:
+        conn.close()
 
     v_phone = "—"
     purpose = f"Delivery Handover ({c_name}: {p_type})"
@@ -475,3 +556,200 @@ def record_quick_delivery(student_code: str, courier_name: str, package_type: st
         remarks=remarks,
         actor=actor,
     )
+
+
+# ── Guard Feature Expansion: QR Verification, Vehicle Management, Late Entry ──
+
+from datetime import datetime
+
+def verify_qr_gate_pass(actor: dict, token: str) -> dict:
+    """Verify student QR Gate Pass at security checkpoint."""
+    require_role(actor, "guard", "admin", "owner")
+    tok = (token or "").strip().upper()
+    if not tok:
+        return {"valid": False, "message": "Gate pass QR token cannot be empty."}
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        row = cur.execute(
+            """
+            SELECT qp.id, qp.token, qp.student_id, qp.pass_type, qp.valid_from, qp.valid_until, qp.status,
+                   s.name, s.student_id, s.room_number, s.phone, s.course
+            FROM qr_gate_passes qp
+            JOIN students s ON s.id = qp.student_id
+            WHERE UPPER(qp.token) = ?;
+            """,
+            (tok,)
+        ).fetchone()
+
+        if not row:
+            return {"valid": False, "message": f"Token '{tok}' not found in authorization registry."}
+
+        qp_id, tok_val, s_db_id, p_type, v_from, v_until, status, s_name, s_code, r_num, phone, course = row
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if v_until and now_str > v_until:
+            cur.execute("UPDATE qr_gate_passes SET status = 'Expired' WHERE id = ?;", (qp_id,))
+            conn.commit()
+            return {"valid": False, "message": f"Gate pass expired at {v_until}."}
+
+        if status != "Active":
+            return {"valid": False, "message": f"Pass is already {status}."}
+
+        guard_id = actor.get("id") if actor else None
+        cur.execute(
+            "UPDATE qr_gate_passes SET status = 'Used', verified_by_guard = ?, verified_at = CURRENT_TIMESTAMP WHERE id = ?;",
+            (guard_id, qp_id)
+        )
+
+        # Record movement in attendance
+        cur.execute(
+            """
+            INSERT INTO attendance (student_id, entry_time, exit_time, attendance_date, remarks)
+            VALUES (?, NULL, CURRENT_TIMESTAMP, DATE('now', 'localtime'), ?);
+            """,
+            (s_db_id, f"Verified QR Pass: {tok_val}")
+        )
+        conn.commit()
+
+        return {
+            "valid": True,
+            "message": f"Pass Verified! Movement authorized for {s_name} ({s_code}).",
+            "student_name": s_name,
+            "student_code": s_code,
+            "room_number": r_num or "—",
+            "course": course or "—",
+            "pass_type": p_type,
+            "verified_at": now_str,
+        }
+    except Exception as e:
+        conn.rollback()
+        return {"valid": False, "message": f"Verification error: {e}"}
+    finally:
+        conn.close()
+
+def record_vehicle_entry(actor: dict, vehicle_number: str, vehicle_type: str, driver_name: str, driver_phone: str, purpose: str, student_or_visitor: str = "Visitor", gate_number: str = "Gate 1", remarks: str = "") -> tuple[bool, str]:
+    """Register incoming motor vehicle at campus security gate."""
+    require_role(actor, "guard", "admin", "owner")
+    v_num = (vehicle_number or "").strip().upper()
+    d_name = (driver_name or "").strip()
+    if not v_num or not d_name:
+        return False, "Vehicle number and driver name are required."
+
+    guard_id = actor.get("id") if actor else None
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO vehicle_entries (vehicle_number, vehicle_type, driver_name, driver_phone, purpose, student_or_visitor, gate_number, guard_id, remarks)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (v_num, (vehicle_type or "Car").strip(), d_name, (driver_phone or "—").strip(), (purpose or "Campus Transit").strip(), student_or_visitor, gate_number, guard_id, remarks)
+        )
+        v_id = cur.lastrowid
+        conn.commit()
+        return True, f"Vehicle entry #{v_id} ({v_num}) recorded at {gate_number}."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to record vehicle entry: {e}"
+    finally:
+        conn.close()
+
+def record_vehicle_exit(actor: dict, entry_id: int, remarks: str = "") -> tuple[bool, str]:
+    """Mark vehicle exit and departure time."""
+    require_role(actor, "guard", "admin", "owner")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            UPDATE vehicle_entries
+            SET exit_time = CURRENT_TIMESTAMP, remarks = COALESCE(remarks || ' | ', '') || ?
+            WHERE id = ? AND exit_time IS NULL;
+            """,
+            (remarks or "Vehicle exited campus", entry_id)
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return False, f"Active vehicle entry #{entry_id} not found."
+        return True, f"Vehicle #{entry_id} exit timestamp recorded."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to record vehicle exit: {e}"
+    finally:
+        conn.close()
+
+def get_vehicle_entries(actor: dict, active_only: bool = False) -> list[dict]:
+    """Retrieve campus vehicle entry and exit registry."""
+    require_role(actor, "guard", "admin", "owner")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        sql = "SELECT id, vehicle_number, vehicle_type, driver_name, driver_phone, purpose, student_or_visitor, entry_time, exit_time, gate_number, remarks FROM vehicle_entries"
+        if active_only:
+            sql += " WHERE exit_time IS NULL"
+        sql += " ORDER BY id DESC LIMIT 50;"
+        rows = cur.execute(sql).fetchall()
+        return [
+            {
+                "id": r[0],
+                "vehicle_number": r[1],
+                "vehicle_type": r[2],
+                "driver_name": r[3],
+                "driver_phone": r[4],
+                "purpose": r[5],
+                "student_or_visitor": r[6],
+                "entry_time": str(r[7])[:16] if r[7] else "—",
+                "exit_time": str(r[8])[:16] if r[8] else "Inside Campus",
+                "gate_number": r[9] or "Gate 1",
+                "remarks": r[10] or "—",
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+def record_student_late_entry(actor: dict, student_code: str, reason: str = "Late Curfew Entry") -> tuple[bool, str]:
+    """Flag and log student late entry after night curfew with rule violation tracking."""
+    require_role(actor, "guard", "admin", "owner")
+    s_code = (student_code or "").strip().upper()
+    if not s_code:
+        return False, "Student ID is required."
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        row = cur.execute("SELECT id, name FROM students WHERE UPPER(student_id) = ?;", (s_code,)).fetchone()
+        if not row:
+            return False, f"Student '{s_code}' not found."
+
+        s_db_id, s_name = row
+        guard_id = actor.get("id") if actor else None
+
+        # 1. Log attendance
+        cur.execute(
+            """
+            INSERT INTO attendance (student_id, entry_time, exit_time, attendance_date, remarks)
+            VALUES (?, CURRENT_TIMESTAMP, NULL, DATE('now', 'localtime'), ?);
+            """,
+            (s_db_id, f"Late Curfew Entry: {reason}")
+        )
+
+        # 2. Log hostel violation with standard late fine (₹100)
+        cur.execute(
+            """
+            INSERT INTO hostel_violations (student_id, violation_type, description, fine_amount, paid_status, issued_by, status)
+            VALUES (?, 'Late Curfew Entry', ?, 100.0, 'Unpaid', ?, 'Open');
+            """,
+            (s_db_id, f"{reason} recorded by Security Guard at gate desk.", guard_id)
+        )
+        conn.commit()
+        return True, f"Late entry violation and ₹100 fine logged for {s_name} ({s_code})."
+    except Exception as e:
+        conn.rollback()
+        return False, f"Failed to record late entry: {e}"
+    finally:
+        conn.close()
+

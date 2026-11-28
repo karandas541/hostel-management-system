@@ -17,6 +17,13 @@ from services.fee_service import (
     add_fee,
     export_fees_ledger_csv,
     send_bulk_defaulter_reminders,
+    generate_monthly_fees_batch,
+    calculate_late_fees,
+    reconcile_bank_and_cash,
+    get_bank_reconciliation_history,
+    request_fee_refund,
+    get_fee_refund_requests,
+    get_budget_vs_actual_analysis,
 )
 from services.student_service import get_all_students
 from services.notification_service import notify_student_record
@@ -46,7 +53,7 @@ class AccountantDashboardSubView(ft.Column):
         self.active_students = []
 
         # Containers
-        self.kpi_container = ft.Row(spacing=8)
+        self.kpi_container = ft.Row(wrap=True, spacing=10)
         self.tab_header_row = ft.Row(spacing=8)
         self.tab_content_area = ft.Container()
 
@@ -188,7 +195,7 @@ class AccountantDashboardSubView(ft.Column):
             border_radius=10,
             bgcolor=colors["surface"],
             border=ft.Border.all(1, colors["border"]),
-            expand=True,
+            width=210,
         )
 
     def _update_tab_buttons(self):
@@ -197,6 +204,7 @@ class AccountantDashboardSubView(ft.Column):
             ("💳 Fee Collection & Unified Ledger", 0),
             ("⚠️ Overdue Defaulters & Reminders", 1),
             ("📊 Payment Modes & Daily Cash Flow", 2),
+            ("🧾 Ops, Recon & Refunds", 3),
         ]
         buttons = []
         for label, idx in tabs:
@@ -263,8 +271,10 @@ class AccountantDashboardSubView(ft.Column):
             self.tab_content_area.content = self._build_fee_collection_tab(colors)
         elif self.selected_tab_idx == 1:
             self.tab_content_area.content = self._build_defaulters_tab(colors)
-        else:
+        elif self.selected_tab_idx == 2:
             self.tab_content_area.content = self._build_cashflow_tab(colors)
+        else:
+            self.tab_content_area.content = self._build_finance_ops_tab(colors)
 
     # ── TAB 0: FEE COLLECTION & UNIFIED LEDGER ─────────────────────────────
     def _build_fee_collection_tab(self, colors: dict) -> ft.Control:
@@ -1107,3 +1117,271 @@ class AccountantDashboardSubView(ft.Column):
         from flet_views.fees_view import FeesSubView
         fees_helper = FeesSubView(self.app_page, self.user)
         fees_helper._open_receipt_voucher(record)
+
+    def _toast(self, message: str, ok: bool = True):
+        if not self.app_page:
+            return
+        sb = ft.SnackBar(
+            ft.Text(message, color=ft.Colors.WHITE),
+            bgcolor=ft.Colors.GREEN_700 if ok else ft.Colors.RED_700,
+        )
+        if hasattr(self.app_page, "show_dialog"):
+            self.app_page.show_dialog(sb)
+        else:
+            self.app_page.snack_bar = sb
+            sb.open = True
+            self.app_page.update()
+
+    def _open_dlg(self, dlg: ft.AlertDialog):
+        if not self.app_page:
+            return
+        if hasattr(self.app_page, "show_dialog"):
+            self.app_page.show_dialog(dlg)
+        else:
+            self.app_page.overlay.append(dlg)
+            dlg.open = True
+            self._safe_update()
+
+    def _close_dlg(self, dlg: ft.AlertDialog):
+        dlg.open = False
+        if self.app_page and hasattr(self.app_page, "pop_dialog"):
+            try:
+                self.app_page.pop_dialog()
+            except Exception:
+                pass
+        self._safe_update()
+
+    def _build_finance_ops_tab(self, colors: dict) -> ft.Control:
+        # 1. Action buttons bar
+        ops_buttons = ft.Row([
+            ft.FilledButton(
+                content=ft.Row([ft.Icon(ft.Icons.CALENDAR_MONTH_ROUNDED, size=14), ft.Text("Run Monthly Fee Batch", size=11, weight=ft.FontWeight.BOLD)], spacing=4),
+                style=ft.ButtonStyle(bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=8)),
+                on_click=lambda _: self._open_batch_fees_dialog(colors),
+            ),
+            ft.FilledButton(
+                content=ft.Row([ft.Icon(ft.Icons.PERCENT_ROUNDED, size=14), ft.Text("Late Fee Penalties", size=11, weight=ft.FontWeight.BOLD)], spacing=4),
+                style=ft.ButtonStyle(bgcolor=ft.Colors.AMBER_700, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=8)),
+                on_click=lambda _: self._open_late_fees_dialog(colors),
+            ),
+            ft.FilledButton(
+                content=ft.Row([ft.Icon(ft.Icons.BALANCE_ROUNDED, size=14), ft.Text("Reconcile Cash & Bank", size=11, weight=ft.FontWeight.BOLD)], spacing=4),
+                style=ft.ButtonStyle(bgcolor=ft.Colors.TEAL_700, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=8)),
+                on_click=lambda _: self._open_reconcile_dialog(colors),
+            ),
+            ft.FilledButton(
+                content=ft.Row([ft.Icon(ft.Icons.CURRENCY_EXCHANGE_ROUNDED, size=14), ft.Text("Request Fee Refund", size=11, weight=ft.FontWeight.BOLD)], spacing=4),
+                style=ft.ButtonStyle(bgcolor=ft.Colors.DEEP_ORANGE_600, color=ft.Colors.WHITE, shape=ft.RoundedRectangleBorder(radius=8)),
+                on_click=lambda _: self._open_refund_dialog(colors),
+            ),
+        ], spacing=8, wrap=True)
+
+        # 2. Budget vs Actual Department Analysis
+        budget_data = get_budget_vs_actual_analysis(self.user)
+        budget_rows = []
+        for cat in budget_data.get("categories", []):
+            is_over = cat.get("status") == "Over Budget"
+            col = ft.Colors.RED_600 if is_over else ft.Colors.GREEN_600
+            budget_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Text(cat.get("category", ""), size=11, weight=ft.FontWeight.W_600, color=colors["text"], expand=3),
+                        ft.Text(f"Budget: ₹{cat.get('budget_amount', 0):,.0f}", size=10.5, color=colors["text_muted"], expand=2),
+                        ft.Text(f"Actual: ₹{cat.get('actual_amount', 0):,.0f}", size=10.5, weight=ft.FontWeight.BOLD, color=colors["text"], expand=2),
+                        ft.Text(f"{cat.get('utilization_pct', 0):.1f}% ({cat.get('status', '')})", size=10, weight=ft.FontWeight.BOLD, color=col, expand=2, text_align=ft.TextAlign.RIGHT),
+                    ]),
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=6),
+                    border=ft.Border(bottom=ft.BorderSide(1, colors["border"])),
+                )
+            )
+
+        # 3. Reconciliation History
+        recons = get_bank_reconciliation_history(self.user)
+        recon_rows = []
+        for rc in recons[:6]:
+            st = rc.get("status", "Balanced")
+            col = ft.Colors.GREEN_600 if st == "Balanced" else ft.Colors.AMBER_600
+            recon_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Column([
+                            ft.Text(f"{rc.get('date', '')} • Bank: ₹{float(rc.get('bank_balance', 0)):,.0f} | Cash Book: ₹{float(rc.get('cash_book_balance', 0)):,.0f}", size=10.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(f"Diff: ₹{float(rc.get('difference', 0)):,.0f} • {rc.get('notes', '')}", size=9.5, color=colors["text_muted"]),
+                        ], spacing=1, expand=True),
+                        ft.Text(st.upper(), size=9, weight=ft.FontWeight.BOLD, color=col),
+                    ]),
+                    padding=8,
+                    border_radius=6,
+                    bgcolor=colors["surface_alt"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+            )
+        if not recon_rows:
+            recon_rows.append(ft.Text("No bank/cash reconciliations logged yet.", size=11, color=colors["text_muted"]))
+
+        # 4. Fee Refunds Queue
+        refunds = get_fee_refund_requests(self.user)
+        refund_rows = []
+        for rf in refunds[:8]:
+            st = rf.get("status", "Pending")
+            col = ft.Colors.GREEN_600 if st == "Approved" else ft.Colors.RED_500 if st == "Rejected" else ft.Colors.AMBER_600
+            refund_rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Column([
+                            ft.Text(f"{rf.get('student_name', '')} ({rf.get('student_code', '')}) • ₹{float(rf.get('amount', 0)):,.0f}", size=10.5, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Text(f"Reason: {rf.get('reason', '')} • Requested: {str(rf.get('created_at', ''))[:10]}", size=9.5, color=colors["text_muted"]),
+                        ], spacing=1, expand=True),
+                        ft.Text(st.upper(), size=9, weight=ft.FontWeight.BOLD, color=col),
+                    ]),
+                    padding=8,
+                    border_radius=6,
+                    bgcolor=colors["surface_alt"],
+                    border=ft.Border.all(1, colors["border"]),
+                )
+            )
+        if not refund_rows:
+            refund_rows.append(ft.Text("No student fee refund requests pending.", size=11, color=colors["text_muted"]))
+
+        return ft.Container(
+            content=ft.Column([
+                ops_buttons,
+                ft.Divider(height=1, color=colors["border"]),
+                ft.Text(
+                    f"Budget vs Actual Expenditure (Total Budget: ₹{budget_data.get('total_budget', 0):,.0f} | Spent: ₹{budget_data.get('total_actual', 0):,.0f} | Variance: ₹{budget_data.get('total_variance', 0):,.0f})",
+                    size=12, weight=ft.FontWeight.BOLD, color=colors["text"],
+                ),
+                ft.Column(budget_rows, spacing=2),
+                ft.Divider(height=1, color=colors["border"]),
+                ft.Row([
+                    ft.Container(
+                        content=ft.Column([
+                            ft.Text("Bank & Cash Reconciliations", size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Column(recon_rows, spacing=6),
+                        ], spacing=8),
+                        expand=True,
+                    ),
+                    ft.Container(
+                        content=ft.Column([
+                            ft.Text("Fee Refund Queue (Routes to Owner Approval)", size=12, weight=ft.FontWeight.BOLD, color=colors["text"]),
+                            ft.Column(refund_rows, spacing=6),
+                        ], spacing=8),
+                        expand=True,
+                    ),
+                ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.START),
+            ], spacing=12),
+            padding=14,
+            border_radius=12,
+            bgcolor=colors["surface"],
+            border=ft.Border.all(1, colors["border"]),
+        )
+
+    def _open_batch_fees_dialog(self, colors: dict):
+        now_month = datetime.now().strftime("%Y-%m")
+        default_due = (datetime.now() + timedelta(days=10)).strftime("%Y-%m-%d")
+        month_f = ft.TextField(label="Billing Cycle (YYYY-MM)", value=now_month, dense=True)
+        amt_f = ft.TextField(label="Monthly Hostel Fee (₹)", value="12000", keyboard_type=ft.KeyboardType.NUMBER, dense=True)
+        due_f = ft.TextField(label="Due Date (YYYY-MM-DD)", value=default_due, dense=True)
+
+        def _submit(_):
+            try:
+                amt = float(amt_f.value or 12000)
+            except ValueError:
+                amt = 12000.0
+            cnt, msg = generate_monthly_fees_batch(self.user, month_year=(month_f.value or now_month).strip(), amount=amt, due_date=(due_f.value or default_due).strip())
+            self._close_dlg(dlg)
+            self._toast(msg, ok=cnt >= 0)
+            self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Automated Monthly Fee Batch Generation", weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([
+                ft.Text("Generates monthly fee invoices for all Active students who have not yet been billed for this cycle.", size=11, color=colors["text_muted"]),
+                month_f, amt_f, due_f,
+            ], spacing=8, tight=True), width=380),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dlg(dlg)),
+                ft.FilledButton("Generate Invoices", on_click=_submit, bgcolor=ft.Colors.INDIGO_600, color=ft.Colors.WHITE),
+            ],
+        )
+        self._open_dlg(dlg)
+
+    def _open_late_fees_dialog(self, colors: dict):
+        penalties = calculate_late_fees(self.user, grace_days=5, daily_penalty_rate=50.0)
+        rows = []
+        for p in penalties[:15]:
+            rows.append(
+                ft.Container(
+                    content=ft.Row([
+                        ft.Column([
+                            ft.Text(f"{p.get('student_name', '')} ({p.get('student_code', '')}) • Inv {p.get('invoice_no', '')}", size=11, weight=ft.FontWeight.BOLD),
+                            ft.Text(f"Due Date: {p.get('due_date', '')} • {p.get('overdue_days', 0)} days past grace • Pending: ₹{float(p.get('pending_amount', 0)):,.0f}", size=9.5, color=colors["text_muted"]),
+                        ], spacing=1, expand=True),
+                        ft.Text(f"+₹{float(p.get('calculated_late_fee', 0)):,.0f}", size=11, weight=ft.FontWeight.BOLD, color=ft.Colors.RED_600),
+                    ]),
+                    padding=8,
+                    border_radius=6,
+                    bgcolor=colors["surface_alt"],
+                )
+            )
+        if not rows:
+            rows.append(ft.Text("No overdue accounts exceed the 5-day grace period.", size=11, color=colors["text_muted"]))
+        dlg = ft.AlertDialog(
+            title=ft.Text("Configurable Late Fee Assessment (₹50/day after 5d grace)", size=14, weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column(rows, spacing=6, scroll=ft.ScrollMode.AUTO), width=460, height=300),
+            actions=[ft.TextButton("Close", on_click=lambda _: self._close_dlg(dlg))],
+        )
+        self._open_dlg(dlg)
+
+    def _open_reconcile_dialog(self, colors: dict):
+        bank_f = ft.TextField(label="Closing Bank Balance (₹)", value="250000", keyboard_type=ft.KeyboardType.NUMBER, dense=True)
+        cash_f = ft.TextField(label="Physical Cash Drawer Balance (₹)", value="15000", keyboard_type=ft.KeyboardType.NUMBER, dense=True)
+        notes_f = ft.TextField(label="Reconciliation Audit Notes", value="Daily Cashier Reconciliation", dense=True)
+
+        def _submit(_):
+            try:
+                b = float(bank_f.value or 0)
+                c = float(cash_f.value or 0)
+            except ValueError:
+                self._toast("Invalid numeric balance entered.", False)
+                return
+            res = reconcile_bank_and_cash(self.user, b, c, (notes_f.value or "").strip())
+            self._close_dlg(dlg)
+            self._toast(f"Reconciliation logged: {res.get('status', 'Recorded')} (Diff: ₹{res.get('difference', 0):,.2f})")
+            self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Cash & Bank Reconciliation", weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([bank_f, cash_f, notes_f], spacing=8, tight=True), width=380),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dlg(dlg)),
+                ft.FilledButton("Commit Reconciliation", on_click=_submit, bgcolor=ft.Colors.TEAL_700, color=ft.Colors.WHITE),
+            ],
+        )
+        self._open_dlg(dlg)
+
+    def _open_refund_dialog(self, colors: dict):
+        code_f = ft.TextField(label="Student ID (e.g. STU005)", dense=True)
+        amt_f = ft.TextField(label="Refund Amount (₹)", value="1000", keyboard_type=ft.KeyboardType.NUMBER, dense=True)
+        reason_f = ft.TextField(label="Refund Justification", multiline=True, min_lines=2, dense=True)
+
+        def _submit(_):
+            try:
+                amt = float(amt_f.value or 0)
+            except ValueError:
+                amt = 0.0
+            ok, msg = request_fee_refund(self.user, (code_f.value or "").strip(), amt, (reason_f.value or "").strip())
+            self._close_dlg(dlg)
+            self._toast(msg, ok=ok)
+            if ok:
+                self.load_data()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text("Request Student Fee Refund (Owner Approval Required)", size=14, weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([code_f, amt_f, reason_f], spacing=8, tight=True), width=380),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self._close_dlg(dlg)),
+                ft.FilledButton("Submit Refund Request", on_click=_submit, bgcolor=ft.Colors.DEEP_ORANGE_600, color=ft.Colors.WHITE),
+            ],
+        )
+        self._open_dlg(dlg)

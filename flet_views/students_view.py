@@ -212,28 +212,28 @@ class StudentsSubView(ft.Column):
             if s.get("room_number"):
                 room_cell = ft.Row(
                     controls=[
-                        ft.Text(f"Room {s['room_number']}", size=10, weight=ft.FontWeight.BOLD, no_wrap=True),
+                        ft.Text(f"Room {s['room_number']}", size=12, weight=ft.FontWeight.BOLD, no_wrap=True),
                         ft.Container(
-                            content=ft.Text(f"Bed #{s['bed_number']}", size=8.5, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_400, no_wrap=True),
-                            padding=ft.Padding.symmetric(horizontal=5, vertical=2),
+                            content=ft.Text(f"Bed #{s['bed_number']}", size=11, weight=ft.FontWeight.BOLD, color=ft.Colors.INDIGO_400, no_wrap=True),
+                            padding=ft.Padding.symmetric(horizontal=6, vertical=2),
                             border_radius=4,
                             bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.INDIGO_400),
                         ),
                     ],
-                    spacing=4,
+                    spacing=6,
                     tight=True,
                 )
             else:
-                room_cell = ft.Text("Unassigned", size=10, color=colors["text_muted"], no_wrap=True)
+                room_cell = ft.Text("Unassigned", size=12, color=colors["text_muted"], no_wrap=True)
 
             rows.append([
-                ft.Text(s.get("student_id") or "—", size=10, weight=ft.FontWeight.BOLD, no_wrap=True),
-                ft.Text(s.get("name") or "—", size=10, weight=ft.FontWeight.W_500, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
-                ft.Text(f"{s.get('course') or '—'} ({s.get('branch') or '—'})", size=9.5, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Text(s.get("student_id") or "—", size=12, weight=ft.FontWeight.BOLD, no_wrap=True),
+                ft.Text(s.get("name") or "—", size=12.5, weight=ft.FontWeight.W_500, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Text(f"{s.get('course') or '—'} ({s.get('branch') or '—'})", size=12, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
                 room_cell,
-                ft.Text(s.get("phone") or "—", size=9.5, no_wrap=True),
+                ft.Text(s.get("phone") or "—", size=12, no_wrap=True),
                 status_chip,
-                ft.Row(actions, spacing=0, tight=True) if actions else ft.Text("—", size=9.5),
+                ft.Row(actions, spacing=0, tight=True) if actions else ft.Text("—", size=12),
             ])
 
         columns = [
