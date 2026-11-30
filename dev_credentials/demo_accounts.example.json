@@ -1,0 +1,18 @@
+{
+  "_comment": "Development-only demo credentials schema. Copy to demo_accounts.json for local testing; keep disabled in production (ENVIRONMENT=production).",
+  "groups": [
+    {
+      "group_name": "Management",
+      "accounts": [
+        {
+          "dashboard_name": "Owner / Director",
+          "role": "owner",
+          "username": "owner",
+          "password": "<DEV_PASSWORD>",
+          "icon": "workspace_premium",
+          "accent": "#D97706"
+        }
+      ]
+    }
+  ]
+}

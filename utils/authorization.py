@@ -2,6 +2,7 @@
 
 import secrets
 import sqlite3
+import time
 from functools import wraps
 
 from database import get_connection
@@ -12,12 +13,17 @@ class AuthorizationError(PermissionError):
 
 
 _active_sessions = {}
+SESSION_MAX_AGE_SECONDS = 86400  # 24 hours absolute TTL
 
 
 def issue_session(user_id):
-    """Create an opaque in-process proof for a successfully authenticated user."""
+    """Create an opaque in-process proof for a successfully authenticated user with TTL timestamp."""
     token = secrets.token_urlsafe(32)
-    _active_sessions[token] = int(user_id)
+    _active_sessions[token] = {
+        "user_id": int(user_id),
+        "created_at": time.time(),
+        "last_active": time.time(),
+    }
     return token
 
 
@@ -26,13 +32,28 @@ def revoke_session(token):
         _active_sessions.pop(token, None)
 
 
+def get_session_user_id(token):
+    """Safely extract valid user_id if token exists and has not expired."""
+    if not token or token not in _active_sessions:
+        return None
+    entry = _active_sessions[token]
+    if isinstance(entry, dict):
+        if time.time() - entry.get("created_at", 0) > SESSION_MAX_AGE_SECONDS:
+            _active_sessions.pop(token, None)
+            return None
+        entry["last_active"] = time.time()
+        return entry.get("user_id")
+    return int(entry)
+
+
 def load_actor(actor):
     """Load the authoritative, active user record from the database."""
     if not isinstance(actor, dict) or actor.get("id") is None:
         raise AuthorizationError("A valid signed-in user is required.")
     token = actor.get("session_token")
-    if not token or _active_sessions.get(token) != int(actor["id"]):
-        raise AuthorizationError("Your session is invalid. Please sign in again.")
+    session_uid = get_session_user_id(token)
+    if not token or session_uid is None or session_uid != int(actor["id"]):
+        raise AuthorizationError("Your session is invalid or has expired. Please sign in again.")
 
     connection = get_connection()
     try:
@@ -75,15 +96,15 @@ def require_role(actor, *allowed_roles):
     user_role = verified.get("role")
     if user_role in allowed_roles:
         return verified
-    # Owner (Main Admin) has full super-admin access across all admin functions
-    if user_role == "owner" and ("admin" in allowed_roles or "owner" in allowed_roles):
+    # Owner (Main Admin / Executive Director) has full super-admin access across all hostel operations
+    if user_role == "owner":
         return verified
     raise AuthorizationError("You do not have permission to perform this action.")
 
 
 def resolve_student(actor):
-    """Resolve a student login by its student_id or email mapping; supports student and parent roles."""
-    verified = require_role(actor, "student", "parent")
+    """Resolve a student login by its student_id or email mapping; supports student, parent, and executive preview."""
+    verified = require_role(actor, "student", "parent", "owner", "admin")
     user_id = verified.get("id")
     email = (verified.get("email") or "").strip()
     username = (verified.get("username") or "").strip()
@@ -119,6 +140,12 @@ def resolve_student(actor):
                 "SELECT id, student_id FROM students WHERE lower(trim(student_id)) = lower(trim(?))",
                 (username,),
             ).fetchall()
+
+        # For Owner / Admin inspecting student portal, default to first active student if not matched
+        if not rows and verified["role"] in ("owner", "admin"):
+            row = connection.execute("SELECT id, student_id FROM students ORDER BY id LIMIT 1").fetchone()
+            if row:
+                rows = [row]
     finally:
         connection.close()
 
@@ -157,9 +184,9 @@ def require_menu_access(actor, menu_name):
     from utils.role_access import get_menu_for_role
 
     verified = load_actor(actor)
-    if menu_name not in get_menu_for_role(verified["role"]):
-        raise AuthorizationError("You do not have access to this module.")
-    return verified
+    if menu_name in ("Dashboard", "Profile") or menu_name in get_menu_for_role(verified["role"]):
+        return verified
+    raise AuthorizationError("You do not have access to this module.")
 
 
 def guard_authorization_errors(function):

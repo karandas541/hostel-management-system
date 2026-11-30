@@ -3,6 +3,7 @@
 import flet as ft
 from services.auth_service import login_user
 from flet_views.theme import build_theme, get_colors
+from utils.demo_accounts import load_dev_quick_login_groups
 
 
 class LoginView(ft.Container):
@@ -14,6 +15,8 @@ class LoginView(ft.Container):
         self.alignment = ft.Alignment.CENTER
 
         self.remember_me = True
+        self.quick_login_cards = []
+        self.quick_login_panel = None
 
         # Unified Username Input
         self.username_input = ft.TextField(
@@ -23,7 +26,7 @@ class LoginView(ft.Container):
             border_radius=12,
             filled=True,
             autofocus=True,
-            text_size=13,
+            text_size=14,
             on_submit=self._handle_submit,
         )
 
@@ -36,7 +39,7 @@ class LoginView(ft.Container):
             prefix_icon=ft.Icons.LOCK_ROUNDED,
             border_radius=12,
             filled=True,
-            text_size=13,
+            text_size=14,
             on_submit=self._handle_submit,
         )
 
@@ -128,16 +131,38 @@ class LoginView(ft.Container):
 
         left_hero = self._build_left_hero(colors)
         right_form = self._build_right_form(colors, is_dark)
+        demo_groups = load_dev_quick_login_groups()
+        self.quick_login_cards = []
+
+        if demo_groups:
+            left_hero.width = 300
+            left_hero.padding = 20
+            right_form.width = 380
+            right_form.padding = ft.Padding.symmetric(horizontal=24, vertical=20)
+            self.quick_login_panel = self._build_quick_login_panel(demo_groups, colors, is_dark)
+            card_controls = [
+                self.quick_login_panel,
+                ft.VerticalDivider(width=1, thickness=1, color=ft.Colors.with_opacity(0.25, colors["border"])),
+                left_hero,
+                right_form,
+            ]
+            card_width = 1112
+            card_height = 545
+        else:
+            self.quick_login_panel = None
+            card_controls = [left_hero, right_form]
+            card_width = 880
+            card_height = 530
 
         # Bounded Split Card centered in LoginView
         card = ft.Container(
             content=ft.Row(
-                controls=[left_hero, right_form],
+                controls=card_controls,
                 spacing=0,
                 vertical_alignment=ft.CrossAxisAlignment.STRETCH,
             ),
-            width=880,
-            height=530,
+            width=card_width,
+            height=card_height,
             border_radius=20,
             clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
             bgcolor=colors["surface"],
@@ -160,10 +185,16 @@ class LoginView(ft.Container):
             )
 
         self.content = ft.Container(
-            content=card,
+            content=ft.Column(
+                controls=[card],
+                alignment=ft.MainAxisAlignment.CENTER,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                scroll=ft.ScrollMode.ADAPTIVE,
+            ),
             alignment=ft.Alignment.CENTER,
             expand=True,
             bgcolor=ft.Colors.with_opacity(0.20, ft.Colors.BLACK),
+            padding=12,
         )
 
     def _build_left_hero(self, colors: dict) -> ft.Container:
@@ -436,14 +467,20 @@ class LoginView(ft.Container):
                         ft.Container(
                             content=ft.Column(
                                 controls=[
-                                    ft.Text("Demo Accounts / Roles:", size=11, weight=ft.FontWeight.BOLD, color=colors["accent"]),
-                                    ft.Text("• Admin: karan / admin123", size=10.5, color=colors["text"]),
-                                    ft.Text("• Accountant (Cashier): accountant / accountant123", size=10.5, color=colors["text"]),
-                                    ft.Text("• Hostel Owner: owner / owner123", size=10.5, color=colors["text"]),
-                                    ft.Text("• Student: STU005 / student123", size=10.5, color=colors["text"]),
-                                    ft.Text("• Parent (Child Safety): parent / parent123", size=10.5, color=colors["text"]),
-                                    ft.Text("• Security Guards (Multi-Account): guard / guard123 (Day Shift), guard2 / guard123 (Night Shift)", size=10.5, color=colors["text"]),
-                                    ft.Text("• Mess Manager (Dining Desk): mess / mess123", size=10.5, color=colors["text"]),
+                                    ft.Text("12 Supported ERP Roles:", size=11, weight=ft.FontWeight.BOLD, color=colors["accent"]),
+                                    ft.Text("• Management: Owner / Director, Admin / Warden", size=10.5, color=colors["text"]),
+                                    ft.Text("• Residents & Guardians: Student, Parent / Guardian", size=10.5, color=colors["text"]),
+                                    ft.Text("• Finance & Desk: Accountant, Receptionist", size=10.5, color=colors["text"]),
+                                    ft.Text("• Operations: Security Guard, Mess Manager", size=10.5, color=colors["text"]),
+                                    ft.Text("• Departments: Maintenance, Housekeeping, HR, Inventory", size=10.5, color=colors["text"]),
+                                    ft.Text(
+                                        "Tip: In local development mode, use the Quick Login panel beside the sign-in form."
+                                        if self.quick_login_panel is not None
+                                        else "Contact the Hostel Administration Office for credential setup.",
+                                        size=10,
+                                        color=colors["text_muted"],
+                                        italic=True,
+                                    ),
                                 ],
                                 spacing=3,
                             ),
@@ -529,3 +566,203 @@ class LoginView(ft.Container):
         self.loading_indicator.visible = False
         self.login_btn_icon.visible = True
         self.on_login_success(result)
+
+    def _build_quick_login_panel(self, demo_groups: list[dict], colors: dict, is_dark: bool) -> ft.Container:
+        icon_map = {
+            "workspace_premium": ft.Icons.WORKSPACE_PREMIUM_ROUNDED,
+            "admin_panel_settings": ft.Icons.ADMIN_PANEL_SETTINGS_ROUNDED,
+            "school": ft.Icons.SCHOOL_ROUNDED,
+            "family_restroom": ft.Icons.FAMILY_RESTROOM_ROUNDED,
+            "account_balance_wallet": ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED,
+            "shield": ft.Icons.SHIELD_ROUNDED,
+            "restaurant": ft.Icons.RESTAURANT_ROUNDED,
+            "support_agent": ft.Icons.SUPPORT_AGENT_ROUNDED,
+            "handyman": ft.Icons.HANDYMAN_ROUNDED,
+            "cleaning_services": ft.Icons.CLEANING_SERVICES_ROUNDED,
+            "people_alt": ft.Icons.PEOPLE_ALT_ROUNDED,
+            "inventory_2": ft.Icons.INVENTORY_2_ROUNDED,
+        }
+
+        group_blocks = {}
+        for grp in demo_groups:
+            g_name = grp.get("group_name", "Accounts")
+            accounts = grp.get("accounts", [])
+            card_controls = []
+            # Inside 430px panel (394px usable): 2 cols -> 192px, 3 cols -> 126px
+            if g_name in ("Management", "Departments"):
+                tile_w = 192
+            else:
+                tile_w = 126
+
+            for acc in accounts:
+                d_name = acc.get("dashboard_name", "Dashboard")
+                uname = acc.get("username", "")
+                pwd = acc.get("password", "")
+                role = acc.get("role", "")
+                accent = acc.get("accent") or ft.Colors.INDIGO_600
+                ic = icon_map.get(acc.get("icon", ""), ft.Icons.PERSON_ROUNDED)
+
+                quick_btn = ft.FilledButton(
+                    content=ft.Text("Login", size=10.5, weight=ft.FontWeight.BOLD),
+                    style=ft.ButtonStyle(
+                        bgcolor=accent,
+                        color=ft.Colors.WHITE,
+                        shape=ft.RoundedRectangleBorder(radius=6),
+                        padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+                    ),
+                    height=26,
+                    width=tile_w - 16,
+                    on_click=lambda _, u=uname, p=pwd: self._quick_login(u, p),
+                )
+
+                card = ft.Container(
+                    content=ft.Column(
+                        controls=[
+                            ft.Row(
+                                controls=[
+                                    ft.Container(
+                                        content=ft.Icon(ic, size=14, color=accent),
+                                        width=24,
+                                        height=24,
+                                        border_radius=6,
+                                        bgcolor=ft.Colors.with_opacity(0.14, accent),
+                                        alignment=ft.Alignment.CENTER,
+                                    ),
+                                    ft.Text(
+                                        d_name,
+                                        size=10.5,
+                                        weight=ft.FontWeight.BOLD,
+                                        color=colors["text"],
+                                        expand=True,
+                                        no_wrap=True,
+                                        overflow=ft.TextOverflow.ELLIPSIS,
+                                    ),
+                                ],
+                                spacing=6,
+                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            ),
+                            quick_btn,
+                        ],
+                        spacing=7,
+                        tight=True,
+                    ),
+                    width=tile_w,
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=8),
+                    border_radius=10,
+                    bgcolor=colors["surface"],
+                    border=ft.Border.all(1, colors["border"]),
+                    tooltip=f"{d_name} — Click Login",
+                )
+                card_controls.append(card)
+                self.quick_login_cards.append({
+                    "role": role,
+                    "dashboard_name": d_name,
+                    "username": uname,
+                    "password": pwd,
+                    "quick_login_fn": lambda u=uname, p=pwd: self._quick_login(u, p),
+                    "copy_user_fn": lambda u=uname, d=d_name: self._copy_credential(f"{d} username", u),
+                    "copy_pwd_fn": lambda p=pwd, d=d_name: self._copy_credential(f"{d} password", p),
+                })
+
+            group_blocks[g_name] = ft.Column(
+                controls=[
+                    ft.Text(g_name.upper(), size=9, weight=ft.FontWeight.BOLD, color=colors["accent"]),
+                    ft.Row(controls=card_controls, spacing=8, run_spacing=8, wrap=True),
+                ],
+                spacing=4,
+                tight=True,
+            )
+
+        group_sections = []
+        if "Students and Parents" in group_blocks and "Finance" in group_blocks:
+            for g_name in group_blocks:
+                if g_name == "Students and Parents":
+                    group_sections.append(
+                        ft.Row(
+                            controls=[group_blocks["Students and Parents"], group_blocks["Finance"]],
+                            spacing=8,
+                            vertical_alignment=ft.CrossAxisAlignment.START,
+                        )
+                    )
+                elif g_name != "Finance":
+                    group_sections.append(group_blocks[g_name])
+        else:
+            group_sections = list(group_blocks.values())
+
+        panel_header = ft.Row(
+            controls=[
+                ft.Text("QUICK LOGIN – SELECT DASHBOARD", size=12, weight=ft.FontWeight.BOLD, color=colors["text"], expand=True),
+                ft.Container(
+                    content=ft.Text("DEV DEMO", size=8.5, weight=ft.FontWeight.BOLD, color=ft.Colors.AMBER_700),
+                    padding=ft.Padding.symmetric(horizontal=7, vertical=2),
+                    border_radius=5,
+                    bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.AMBER_600),
+                    border=ft.Border.all(1, ft.Colors.AMBER_600),
+                ),
+            ],
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+
+        return ft.Container(
+            content=ft.Column(
+                controls=[
+                    panel_header,
+                    ft.Divider(height=1, color=colors["border"]),
+                    ft.Column(
+                        controls=group_sections,
+                        spacing=10,
+                        scroll=ft.ScrollMode.AUTO,
+                        expand=True,
+                    ),
+                ],
+                spacing=8,
+                expand=True,
+            ),
+            width=430,
+            padding=ft.Padding.symmetric(horizontal=18, vertical=16),
+            bgcolor=colors["surface_alt"],
+        )
+
+    def _quick_login(self, username: str, password: str):
+        self.username_input.value = username
+        self.password_input.value = password
+        self.error_banner.visible = False
+        self.app_page.update()
+        self._do_login(None)
+
+    def _copy_credential(self, label: str, value: str):
+        copied = False
+        try:
+            if hasattr(self.app_page, "run_task"):
+                self.app_page.run_task(ft.Clipboard().set, value)
+                copied = True
+        except Exception:
+            copied = False
+        if not copied:
+            try:
+                import tkinter as tk
+                root = tk.Tk()
+                root.withdraw()
+                root.clipboard_clear()
+                root.clipboard_append(value)
+                root.update()
+                root.destroy()
+                copied = True
+            except Exception:
+                copied = False
+
+        msg = f"Copied {label} to clipboard." if copied else f"{label}: {value}"
+        try:
+            sb = ft.SnackBar(
+                content=ft.Text(msg, color=ft.Colors.WHITE),
+                bgcolor=ft.Colors.TEAL_700 if copied else ft.Colors.INDIGO_600,
+                behavior=ft.SnackBarBehavior.FLOATING,
+            )
+            if hasattr(self.app_page, "show_dialog"):
+                self.app_page.show_dialog(sb)
+            else:
+                self.app_page.snack_bar = sb
+                sb.open = True
+                self.app_page.update()
+        except Exception:
+            pass
