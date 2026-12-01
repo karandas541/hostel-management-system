@@ -1,31 +1,31 @@
 @echo off
-setlocal enabledelayedexpansion
-title Hostel Management System - One-Click Launcher
+title Hostel Management System - Desktop Application
 cd /d "%~dp0"
 
 echo =====================================================================
-echo          HOSTEL MANAGEMENT SYSTEM - ONE-CLICK LAUNCHER
+echo          HOSTEL MANAGEMENT SYSTEM - 7-ROLE DESKTOP APPLICATION
 echo =====================================================================
 echo.
 
-:: 1. Verify Virtual Environment
-if not exist ".venv\Scripts\python.exe" (
-    echo [ERROR] Python virtual environment (.venv) not found!
-    echo.
-    echo Please set up the environment before running:
-    echo   python -m venv .venv
-    echo   .venv\Scripts\pip install -r requirements.txt
-    echo.
-    pause
-    exit /b 1
-)
+REM 1. Verify Virtual Environment
+if exist .venv\Scripts\python.exe goto :launch_app
 
-:: 2. Launch the Python Process Orchestrator
-".venv\Scripts\python.exe" scripts\launcher.py %*
+echo [ERROR] Python virtual environment (.venv) not found.
+echo.
+echo Please set up the environment before running:
+echo   python -m venv .venv
+echo   .venv\Scripts\pip install -r requirements.txt
+echo.
+pause
+exit /b 1
+
+:launch_app
+REM 2. Launch the Native Python Desktop Application Window
+.venv\Scripts\python.exe main.py %*
 
 if errorlevel 1 (
     echo.
-    echo [ERROR] Launcher encountered an unexpected error.
+    echo [ERROR] Application exited with an error.
     pause
     exit /b 1
 )
