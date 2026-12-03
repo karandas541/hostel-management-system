@@ -1,0 +1,542 @@
+TOTAL TABLES: 50
+
+=== announcements (5 columns) ===
+  id INTEGER   PK
+  title TEXT NOT NULL  
+  message TEXT NOT NULL  
+  created_by INTEGER   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== approval_history (9 columns) ===
+  id INTEGER   PK
+  approval_type TEXT NOT NULL  
+  item_id INTEGER NOT NULL  
+  requested_by_user_id INTEGER   
+  reviewed_by_user_id INTEGER   
+  decision TEXT NOT NULL  
+  remarks TEXT   
+  created_at TEXT NOT NULL  
+  reviewed_at TEXT   
+
+=== attendance (6 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  entry_time TEXT   
+  exit_time TEXT   
+  attendance_date TEXT NOT NULL  
+  remarks TEXT   
+
+=== audit_log (8 columns) ===
+  id INTEGER   PK
+  user_id INTEGER   
+  action TEXT NOT NULL  
+  module TEXT   
+  record_id INTEGER   
+  timestamp TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  details TEXT  DEFAULT '' 
+  ip_address TEXT  DEFAULT '127.0.0.1' 
+
+=== complaint_updates (6 columns) ===
+  id INTEGER   PK
+  complaint_id INTEGER NOT NULL  
+  status TEXT NOT NULL  
+  remarks TEXT   
+  updated_by INTEGER   
+  updated_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== complaints (10 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  category TEXT NOT NULL  
+  description TEXT NOT NULL  
+  priority TEXT  DEFAULT 'Medium' 
+  status TEXT  DEFAULT 'Submitted' 
+  assigned_staff TEXT   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  resolved_at TIMESTAMP   
+  resolution_remarks TEXT   
+
+=== counseling_sessions (10 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  counselor_id INTEGER NOT NULL  
+  session_date TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  session_type TEXT NOT NULL  
+  urgency_level TEXT  DEFAULT 'Normal' 
+  confidential_summary TEXT NOT NULL  
+  action_plan TEXT   
+  next_appointment TEXT   
+  status TEXT  DEFAULT 'Active' 
+
+=== courier_parcels (11 columns) ===
+  id INTEGER   PK
+  tracking_number TEXT NOT NULL  
+  recipient_student_id INTEGER   
+  recipient_name TEXT NOT NULL  
+  recipient_room TEXT   
+  courier_company TEXT NOT NULL  
+  arrival_date TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  collected_at TIMESTAMP   
+  status TEXT  DEFAULT 'Pending' 
+  received_by_staff_id INTEGER   
+  notes TEXT   
+
+=== daily_operations_checklist (9 columns) ===
+  id INTEGER   PK
+  checklist_date TEXT NOT NULL  
+  item_key TEXT NOT NULL  
+  title TEXT NOT NULL  
+  category TEXT NOT NULL  
+  is_completed INTEGER  DEFAULT 0 
+  completed_by_user_id INTEGER   
+  completed_at TEXT   
+  notes TEXT   
+
+=== emergency_directory (8 columns) ===
+  id INTEGER   PK
+  service_type TEXT NOT NULL  
+  agency_name TEXT NOT NULL  
+  hotline_number TEXT NOT NULL  
+  alternate_number TEXT   
+  officer_in_charge TEXT   
+  distance_km REAL   
+  priority_order INTEGER  DEFAULT 1 
+
+=== facility_maintenance (16 columns) ===
+  id INTEGER   PK
+  ticket_id TEXT NOT NULL  
+  facility_name TEXT NOT NULL  
+  issue_description TEXT NOT NULL  
+  category TEXT NOT NULL  
+  priority TEXT NOT NULL DEFAULT 'Medium' 
+  assigned_vendor TEXT   
+  estimated_cost REAL  DEFAULT 0.0 
+  target_date TEXT   
+  status TEXT NOT NULL DEFAULT 'In Progress' 
+  created_by INTEGER   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  resolved_at TIMESTAMP   
+  assigned_technician_id INTEGER   
+  actual_cost REAL  DEFAULT 0.0 
+  resolution_notes TEXT   
+
+=== feedback (14 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  room_quality INTEGER   
+  cleanliness INTEGER   
+  food_quality INTEGER   
+  maintenance INTEGER   
+  wifi INTEGER   
+  security INTEGER   
+  hostel_staff INTEGER   
+  common_facilities INTEGER   
+  overall_experience INTEGER   
+  comments TEXT   
+  evaluation_period TEXT   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== fees (6 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  amount REAL NOT NULL  
+  due_date TEXT   
+  status TEXT  DEFAULT 'Pending' 
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== guest_enquiries (9 columns) ===
+  id INTEGER   PK
+  enquirer_name TEXT NOT NULL  
+  contact_number TEXT NOT NULL  
+  email TEXT   
+  subject TEXT NOT NULL  
+  details TEXT   
+  status TEXT  DEFAULT 'Open' 
+  handled_by_staff_id INTEGER   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== hostel_expenses (10 columns) ===
+  id INTEGER   PK
+  category TEXT NOT NULL  
+  title TEXT NOT NULL  
+  amount REAL NOT NULL  
+  expense_date TEXT NOT NULL  
+  paid_to TEXT   
+  payment_mode TEXT  DEFAULT 'Bank Transfer' 
+  notes TEXT   
+  created_by INTEGER   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== housekeeping_tasks (12 columns) ===
+  id INTEGER   PK
+  area_name TEXT NOT NULL  
+  task_type TEXT NOT NULL  
+  assigned_staff_id INTEGER   
+  assigned_staff_name TEXT NOT NULL  
+  scheduled_date TEXT NOT NULL  
+  scheduled_time TEXT   
+  status TEXT  DEFAULT 'Scheduled' 
+  inspection_rating INTEGER  DEFAULT 0 
+  inspector_notes TEXT   
+  completed_at TIMESTAMP   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== inventory_categories (2 columns) ===
+  id INTEGER   PK
+  category_name TEXT NOT NULL  
+
+=== inventory_items (11 columns) ===
+  id INTEGER   PK
+  item_code TEXT NOT NULL  
+  item_name TEXT NOT NULL  
+  category_id INTEGER   
+  unit TEXT NOT NULL DEFAULT 'Units' 
+  quantity_on_hand REAL NOT NULL DEFAULT 0 
+  min_threshold REAL NOT NULL DEFAULT 5 
+  unit_cost REAL  DEFAULT 0.0 
+  preferred_vendor_id INTEGER   
+  location TEXT   
+  last_restocked_date TEXT   
+
+=== inventory_transactions (9 columns) ===
+  id INTEGER   PK
+  item_id INTEGER NOT NULL  
+  transaction_type TEXT NOT NULL  
+  quantity REAL NOT NULL  
+  issued_to_user_id INTEGER   
+  issued_to_name TEXT   
+  department TEXT   
+  notes TEXT   
+  transaction_date TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== medical_consultations (10 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  doctor_id INTEGER NOT NULL  
+  consultation_date TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  symptoms TEXT NOT NULL  
+  diagnosis TEXT NOT NULL  
+  prescription TEXT NOT NULL  
+  is_emergency INTEGER  DEFAULT 0 
+  doctor_confidential_notes TEXT   
+  follow_up_date TEXT   
+
+=== mess_feedback (10 columns) ===
+  id INTEGER   PK
+  student_id TEXT NOT NULL  
+  student_name TEXT NOT NULL  
+  meal_type TEXT NOT NULL  
+  rating REAL NOT NULL  
+  comment TEXT   
+  meal_date DATE  DEFAULT date('now') 
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  status TEXT  DEFAULT 'Reviewed' 
+  action_taken TEXT   
+
+=== mess_inventory (11 columns) ===
+  id INTEGER   PK
+  item_name TEXT NOT NULL  
+  category TEXT  DEFAULT 'Groceries' 
+  current_stock REAL NOT NULL DEFAULT 0.0 
+  unit TEXT NOT NULL DEFAULT 'kg' 
+  min_threshold REAL NOT NULL DEFAULT 10.0 
+  cost_per_unit REAL  DEFAULT 0.0 
+  supplier_name TEXT  DEFAULT 'Kisan Mandi Traders' 
+  last_restocked TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  status TEXT  DEFAULT 'In Stock' 
+  remarks TEXT   
+
+=== mess_menu (8 columns) ===
+  id INTEGER   PK
+  day_of_week TEXT NOT NULL  
+  breakfast TEXT NOT NULL  
+  lunch TEXT NOT NULL  
+  snacks TEXT NOT NULL  
+  dinner TEXT NOT NULL  
+  updated_by INTEGER   
+  updated_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== mess_special_diets (10 columns) ===
+  id INTEGER   PK
+  student_id TEXT NOT NULL  
+  student_name TEXT NOT NULL  
+  room_number TEXT   
+  diet_type TEXT NOT NULL  
+  reason TEXT   
+  start_date DATE NOT NULL  
+  end_date DATE NOT NULL  
+  status TEXT  DEFAULT 'Active' 
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== mess_staff_shifts (6 columns) ===
+  id INTEGER   PK
+  staff_name TEXT NOT NULL  
+  role_title TEXT NOT NULL  
+  duty_shift TEXT NOT NULL  
+  phone TEXT   
+  status TEXT  DEFAULT 'On Duty' 
+
+=== notifications (8 columns) ===
+  id INTEGER   PK
+  user_id INTEGER NOT NULL  
+  title TEXT NOT NULL  
+  message TEXT NOT NULL  
+  is_read INTEGER  DEFAULT 0 
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  category TEXT  DEFAULT 'General' 
+  priority TEXT  DEFAULT 'Normal' 
+
+=== payments (6 columns) ===
+  id INTEGER   PK
+  fee_id INTEGER NOT NULL  
+  amount REAL NOT NULL  
+  payment_mode TEXT   
+  payment_date TEXT   
+  receipt_number TEXT   
+
+=== purchase_order_items (8 columns) ===
+  id INTEGER   PK
+  po_id INTEGER NOT NULL  
+  item_id INTEGER   
+  item_description TEXT NOT NULL  
+  quantity_ordered REAL NOT NULL  
+  quantity_received REAL  DEFAULT 0 
+  unit_price REAL NOT NULL  
+  subtotal REAL NOT NULL  
+
+=== purchase_orders (10 columns) ===
+  id INTEGER   PK
+  po_number TEXT NOT NULL  
+  vendor_id INTEGER NOT NULL  
+  order_date TEXT NOT NULL  
+  delivery_expected_date TEXT   
+  total_amount REAL  DEFAULT 0.0 
+  status TEXT  DEFAULT 'Draft' 
+  created_by_user_id INTEGER   
+  notes TEXT   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== regulatory_compliances (10 columns) ===
+  id INTEGER   PK
+  document_title TEXT NOT NULL  
+  issuing_authority TEXT NOT NULL  
+  certificate_number TEXT NOT NULL  
+  issue_date TEXT NOT NULL  
+  expiry_date TEXT NOT NULL  
+  status TEXT  DEFAULT 'Valid' 
+  inspection_officer TEXT   
+  public_notes TEXT   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== room_allocations (6 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  room_id INTEGER NOT NULL  
+  bed_number INTEGER NOT NULL  
+  allocated_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  vacated_at TIMESTAMP   
+
+=== rooms (8 columns) ===
+  id INTEGER   PK
+  room_number TEXT NOT NULL  
+  floor INTEGER NOT NULL  
+  room_type TEXT   
+  capacity INTEGER NOT NULL  
+  occupied_beds INTEGER  DEFAULT 0 
+  status TEXT  DEFAULT 'Available' 
+  block TEXT  DEFAULT 'Block A' 
+
+=== security_incidents (10 columns) ===
+  id INTEGER   PK
+  incident_type TEXT NOT NULL  
+  description TEXT NOT NULL  
+  student_code TEXT   
+  severity TEXT  DEFAULT 'Medium' 
+  guard_id INTEGER   
+  guard_name TEXT   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  status TEXT  DEFAULT 'Open' 
+  resolution_notes TEXT   
+
+=== shift_handover_notes (6 columns) ===
+  id INTEGER   PK
+  guard_id INTEGER   
+  guard_name TEXT   
+  shift_name TEXT   
+  note_text TEXT NOT NULL  
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== sqlite_sequence (2 columns) ===
+  name    
+  seq    
+
+=== staff_attendance (7 columns) ===
+  id INTEGER   PK
+  staff_id INTEGER NOT NULL  
+  attendance_date TEXT NOT NULL  
+  check_in_time TEXT   
+  check_out_time TEXT   
+  status TEXT  DEFAULT 'Present' 
+  notes TEXT   
+
+=== staff_leaves (10 columns) ===
+  id INTEGER   PK
+  staff_id INTEGER NOT NULL  
+  leave_type TEXT NOT NULL  
+  start_date TEXT NOT NULL  
+  end_date TEXT NOT NULL  
+  total_days INTEGER NOT NULL DEFAULT 1 
+  reason TEXT NOT NULL  
+  status TEXT  DEFAULT 'Pending' 
+  approved_by_id INTEGER   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== staff_profiles (10 columns) ===
+  id INTEGER   PK
+  user_id INTEGER NOT NULL  
+  employee_id TEXT NOT NULL  
+  department TEXT NOT NULL  
+  designation TEXT NOT NULL  
+  salary_amount REAL  DEFAULT 0.0 
+  joining_date TEXT NOT NULL  
+  emergency_contact TEXT   
+  performance_score REAL  DEFAULT 4.0 
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== student_leaves (14 columns) ===
+  id INTEGER   PK
+  student_id INTEGER NOT NULL  
+  leave_type TEXT NOT NULL DEFAULT 'Home Visit' 
+  start_date TEXT NOT NULL  
+  end_date TEXT NOT NULL  
+  total_days INTEGER  DEFAULT 1 
+  reason TEXT NOT NULL  
+  destination_address TEXT   
+  parent_contact TEXT   
+  status TEXT NOT NULL DEFAULT 'Pending' 
+  departure_time TEXT   
+  return_time TEXT   
+  approved_by INTEGER   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== students (18 columns) ===
+  id INTEGER   PK
+  student_id TEXT NOT NULL  
+  name TEXT NOT NULL  
+  parent_name TEXT   
+  gender TEXT   
+  date_of_birth TEXT   
+  phone TEXT   
+  email TEXT   
+  address TEXT   
+  course TEXT   
+  branch TEXT   
+  year INTEGER   
+  admission_date TEXT   
+  room_number TEXT   
+  bed_number INTEGER   
+  status TEXT  DEFAULT 'Active' 
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  parent_phone TEXT   
+
+=== system_settings (3 columns) ===
+  key TEXT   PK
+  value TEXT   
+  updated_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== technicians (6 columns) ===
+  id INTEGER   PK
+  name TEXT NOT NULL  
+  trade TEXT NOT NULL  
+  phone TEXT NOT NULL  
+  availability_status TEXT  DEFAULT 'Available' 
+  is_active INTEGER  DEFAULT 1 
+
+=== transport_drivers (6 columns) ===
+  id INTEGER   PK
+  driver_name TEXT NOT NULL  
+  license_number TEXT NOT NULL  
+  phone TEXT NOT NULL  
+  assigned_vehicle_id INTEGER   
+  is_active INTEGER  DEFAULT 1 
+
+=== transport_trips (10 columns) ===
+  id INTEGER   PK
+  vehicle_id INTEGER NOT NULL  
+  driver_id INTEGER NOT NULL  
+  route_name TEXT NOT NULL  
+  purpose TEXT NOT NULL  
+  departure_time TIMESTAMP NOT NULL  
+  return_time TIMESTAMP   
+  passengers_count INTEGER  DEFAULT 0 
+  fuel_expense REAL  DEFAULT 0.0 
+  status TEXT  DEFAULT 'Scheduled' 
+
+=== transport_vehicles (6 columns) ===
+  id INTEGER   PK
+  registration_number TEXT NOT NULL  
+  vehicle_model TEXT NOT NULL  
+  capacity INTEGER NOT NULL  
+  fuel_type TEXT  DEFAULT 'Diesel' 
+  status TEXT  DEFAULT 'Active' 
+
+=== user_settings (4 columns) ===
+  id INTEGER   PK
+  user_id INTEGER NOT NULL  
+  theme TEXT  DEFAULT 'light' 
+  notifications_enabled INTEGER  DEFAULT 1 
+
+=== users (12 columns) ===
+  id INTEGER   PK
+  username TEXT NOT NULL  
+  email TEXT   
+  password_hash TEXT NOT NULL  
+  role TEXT NOT NULL  
+  full_name TEXT   
+  phone TEXT   
+  student_id TEXT   
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  is_active INTEGER  DEFAULT 1 
+  duty_shift TEXT  DEFAULT 'General Shift' 
+  address TEXT  DEFAULT '—' 
+
+=== vendors (10 columns) ===
+  id INTEGER   PK
+  vendor_name TEXT NOT NULL  
+  contact_person TEXT   
+  phone TEXT NOT NULL  
+  email TEXT   
+  address TEXT   
+  tax_id TEXT   
+  category TEXT   
+  rating REAL  DEFAULT 5.0 
+  is_active INTEGER  DEFAULT 1 
+
+=== visitor_appointments (10 columns) ===
+  id INTEGER   PK
+  visitor_name TEXT NOT NULL  
+  visitor_phone TEXT NOT NULL  
+  host_staff_id INTEGER   
+  host_name TEXT NOT NULL  
+  appointment_date TEXT NOT NULL  
+  appointment_time TEXT NOT NULL  
+  purpose TEXT NOT NULL  
+  status TEXT  DEFAULT 'Scheduled' 
+  created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+
+=== visitor_logs (14 columns) ===
+  id INTEGER   PK
+  visitor_name TEXT NOT NULL  
+  visitor_phone TEXT   
+  purpose TEXT NOT NULL  
+  student_id INTEGER   
+  student_code TEXT   
+  vehicle_number TEXT   
+  entry_time TIMESTAMP  DEFAULT CURRENT_TIMESTAMP 
+  exit_time TIMESTAMP   
+  id_proof_type TEXT  DEFAULT 'Aadhaar / ID' 
+  gate_number TEXT  DEFAULT 'Gate 1 (Main Gate)' 
+  guard_id INTEGER   
+  status TEXT  DEFAULT 'Inside Campus' 
+  remarks TEXT   
+
