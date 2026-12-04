@@ -1,134 +1,93 @@
-# Hostel Management System (HMS)
+# Hostel Management System (Hostel ERP)
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-18.3+-61DAFB.svg?style=flat&logo=react&logoColor=black)](https://react.dev)
-[![Vite](https://img.shields.io/badge/Vite-5.4+-646CFF.svg?style=flat&logo=vite&logoColor=white)](https://vitejs.dev)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4+-38B2AC.svg?style=flat&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
-[![Python](https://img.shields.io/badge/Python-3.13+-3776AB.svg?style=flat&logo=python&logoColor=white)](https://www.python.org)
-[![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57.svg?style=flat&logo=sqlite&logoColor=white)](https://www.sqlite.org)
-[![Tests](https://img.shields.io/badge/Tests-104%20Passed-brightgreen.svg?style=flat)]()
+[![Python](https://img.shields.io/badge/Python-3.13-3776AB.svg?style=flat&logo=python&logoColor=white)](https://www.python.org)
+[![Flet](https://img.shields.io/badge/Flet-1.0.5%20Desktop-02569B.svg?style=flat)](https://flet.dev)
+[![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode%20(70%20Tables)-003B57.svg?style=flat&logo=sqlite&logoColor=white)](https://www.sqlite.org)
+[![Tests](https://img.shields.io/badge/Tests-163%20Passed-brightgreen.svg?style=flat)]()
 
-An enterprise-grade, role-based residential management platform designed for educational institutions. Built with a decoupled **FastAPI REST API** backend, a responsive **React 18 + Vite** single-page application (SPA) frontend, and a high-concurrency **SQLite Write-Ahead Logging (WAL)** engine.
+A native **single-hostel** desktop Enterprise Resource Planning (ERP) application built with **Python 3.13**, **Flet 1.0.5**, and **SQLite (WAL mode)**, packaged as a standalone Windows x64 executable (`HostelERP.exe`). The platform unifies **12 role-based dashboards**, service-layer Role-Based Access Control (RBAC), cross-department workflows, financial approval gates, automated reporting (PDF/Excel/CSV), and hot SQLite backups.
 
 ---
 
-## 🌟 Key Features
+## Key Highlights
 
-### 1. Seven Dedicated Role Dashboards
-- **👑 Hostel Owner:** Institutional KPIs, total fees collected, pending balances, monthly expenditures, and staff allocation.
-- **🛡️ Warden / Admin:** Room assignments, bed capacity, leave approvals, complaint redressal, and daily student attendance.
-- **🎓 Resident Student:** Personal profile, room details, fee invoices, digital leave submission, complaint tracking, and dining menus.
-- **👨‍👩‍👦 Parent / Guardian:** Ward's attendance history, fee status, past payments, and parental leave consent.
-- **💼 Accountant:** Fee management, overdue payment tracking, partial installments, and continuous sequential receipts (#10001+).
-- **🚪 Security Guard:** Real-time gate activity, student check-in/outpass tracking, visitor pass generation, and curfew logs.
-- **🍽️ Mess Manager:** 7-day weekly menu management, special dietary records, dining inventory, and meal feedback.
+### 1. Twelve Interconnected Role Dashboards
+1. **Owner / Director (`owner`)** — Executive analytics, P&L & budget variance, smart expense alerts, 12-department command hub, and exclusive high-value financial approval centre.
+2. **Admin / Warden (`admin`)** — Daily operations control centre, 11-department oversight, attendance & leave approvals, room transfers, disciplinary fines, and document verification.
+3. **Student (`student`)** — Digital Resident ID Card, QR gate pass generation, fee invoices & receipts, leave application, room change requests, complaints, and mess feedback.
+4. **Accountant (`accountant`)** — Batch monthly fee generation, late fee assessment, sequential digital receipts, cash & bank reconciliation, refunds, and budget variance.
+5. **Parent / Guardian (`parent`)** — Linked ward attendance monitoring, pending fees, leave consent, gate movement logs, and direct Parent–Warden chat & meetings.
+6. **Security Guard (`guard`)** — QR gate pass verification, student in/out register, late curfew tracking, visitor passes, vehicle logs, and emergency incidents.
+7. **Mess Manager (`mess`)** — Weekly meal planning, kitchen consumption tracking, food wastage analytics, special diets, and monthly mess expense reports.
+8. **Receptionist (`receptionist`)** — Admission enquiry CRM, one-click enquiry-to-admission conversion, document uploads, visitor registration, and digital ID previews.
+9. **Maintenance Supervisor (`maintenance_supervisor`)** — Work orders, technician assignment, preventive calendar, equipment warranty & SLA tracker, spare parts requests, and Owner gate above `₹2,500`.
+10. **Housekeeping Manager (`housekeeping_manager`)** — Cleaning schedules, floor inspection scorecards, hygiene tracking, and linen & laundry batch register.
+11. **HR Manager (`hr_manager`)** — Staff lifecycle, attendance, shifts, payroll & salary slips (confidential salary masking enforced), performance reviews, and recruitment tracking.
+12. **Inventory Manager (`inventory_manager`)** — Complete stock register, GRN, damaged goods write-off, department issuance, auto reorder suggestions, valuation, and Owner gate at `>= ₹5,000`.
 
-### 2. Total Quality Management (TQM Q08)
-- Closed-loop student feedback mechanism rating 9 operational areas on a 1–5 scale.
-- Automated satisfaction analytics and empirical recommendations to drive service improvements.
-
-### 3. Enterprise Security & Architecture
-- **Cryptographic Password Hashing:** bcrypt with salt; zero plain-text passwords.
-- **HttpOnly Cookie Authentication:** Protection against XSS session hijacking.
-- **CSRF & Origin Verification:** Granular validation on all state-altering endpoints.
-- **High Concurrency SQLite Engine:** Write-Ahead Logging (`WAL`), `PRAGMA synchronous = NORMAL;`, and 30-second busy timeout.
-- **Non-Locking Online Hot Backups:** Native `connection.backup()` snapshots with automated integrity verification.
-
----
-
-## 🚀 One-Click Quick Start (Windows)
-
-To start both the FastAPI backend and the React frontend simultaneously:
-
-```cmd
-start_hostel.bat
-```
-
-> **Linux / macOS:** Run `./start_hostel.sh`
-
-### What the Launcher Does:
-1. Runs pre-flight verification on Python and React dependencies.
-2. Preserves and verifies the SQLite database (`database/hostel.db`).
-3. Checks for port conflicts and prevents duplicate server instances.
-4. Detects your local LAN / Wi-Fi IP address for multi-device evaluation.
-5. Launches the backend on port `8000` and frontend on port `5173`.
-6. Automatically opens the application in your default web browser.
+### 2. Enterprise Security & Database Design
+- **Service-Layer RBAC (`utils/authorization.py`):** Every sensitive service function validates `actor` session tokens via `load_actor` and `require_role`, preventing UI-bypass or cross-role escalation.
+- **Cryptographic Password Hashing:** `bcrypt` password hashing in `utils/security.py` (`auth_service.py`).
+- **70-Table SQLite Engine (`database.py`):** WAL concurrency mode, foreign-key integrity checks, transactional multi-step workflows, and automated hot backups (`services/backup_service.py`).
+- **Central Audit Trail (`services/audit_service.py`):** Records security, financial, approval, and administrative mutations without exposing credentials.
 
 ---
 
-## 📋 Application URLs & Endpoints
+## Quick Start (Development & Source Mode)
 
-| Interface | URL | Scope |
-| :--- | :--- | :--- |
-| **React Web App** | `http://127.0.0.1:5173` | Local Browser (Dev / HMR) |
-| **Unified Production Server** | `http://127.0.0.1:8000` | Local Browser & College Wi-Fi / LAN |
-| **Interactive API Docs (Swagger)** | `http://127.0.0.1:8000/docs` | Live API Testing & Schema Inspection |
-| **Backend Health Check** | `http://127.0.0.1:8000/api/health` | Real-time Database Connectivity Status |
+### Prerequisites
+- **Python 3.13+** (Windows x64)
 
----
-
-## 📱 College Wi-Fi / Hotspot Mobile Testing
-
-To demonstrate the application on a smartphone or tablet during a college viva:
-1. Connect your laptop and phone to the **same Wi-Fi network** or **Mobile Hotspot**.
-2. Note the LAN URL displayed by `start_hostel.bat` (e.g., `http://192.168.1.35:8000`).
-3. Open this URL in the browser on your phone.
-4. Log into the Student, Parent, or Security Guard portal directly from your mobile device!
-
----
-
-## 🛠️ Manual Installation & Setup
-
-If you prefer to configure and run the services manually:
-
-### 1. Prerequisites
-- **Python 3.10+** (Python 3.13 recommended)
-- **Node.js 18+** & **npm**
-
-### 2. Backend Setup
+### Launch from Source
 ```powershell
-# Create and activate virtual environment
 python -m venv .venv
 .\.venv\Scripts\activate
-
-# Install backend dependencies
 pip install -r requirements.txt
-
-# Run backend server
-python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --workers 1
+python main.py
 ```
 
-### 3. Frontend Setup
+Or double-click:
+```cmd
+run_desktop.bat
+```
+
+### Development Quick Login Setup
+The login screen (`flet_views/login_view.py`) optionally loads a single-page **Quick Login** panel for all 12 roles when running in development mode (`IS_PRODUCTION = False`):
+1. Copy `dev_credentials/demo_accounts.example.json` to `dev_credentials/demo_accounts.json` (gitignored).
+2. Populate your local test usernames and passwords.
+3. Launch `python main.py`.
+4. To disable Quick Login in production, set `ENVIRONMENT=production` or `HOSTEL_QUICK_LOGIN=false`.
+
+---
+
+## Standalone Windows Build (`HostelERP.exe`)
+
+Built with PyInstaller (`hostel_erp.spec`):
+- Executable: `dist/HostelERP/HostelERP.exe`
+- Launcher: `dist/HostelERP/Launch_HostelERP.bat`
+- Diagnostic self-check: `HostelERP.exe --verify`
+- Runtime crash diagnostics: `crash_debug.log`
+
+---
+
+## Automated Testing
+
+All tests execute inside an isolated temporary database sandbox via `tests/conftest.py` so live data in `database/hostel.db` is never altered:
+
 ```powershell
-cd frontend
-npm install
-npm run dev
+.\.venv\Scripts\python.exe -m pytest tests/ -q
 ```
 
----
-
-## 🧪 Automated Testing & Verification
-
-The project includes an automated test suite with **104 tests** covering all roles, API endpoints, and database workflows:
-
-```powershell
-.\.venv\Scripts\python -m pytest tests/ -v
-```
-
-> **Database Safety:** All tests run inside an isolated temporary sandbox (`tests/conftest.py`), ensuring that test executions never modify the live production database (`database/hostel.db`).
+Verified suites cover all 12 dashboards, cross-department workflows, financial approval gates (`> ₹2,500` maintenance, `>= ₹5,000` PO), HR salary masking, Quick Login production-mode enforcement, and end-to-end CRUD flows.
 
 ---
 
-## 📚 Project Documentation
-
-- [**Academic Project Report & SRS**](docs/ACADEMIC_PROJECT_REPORT.md): Complete requirements, architecture, DFDs, use cases, and ER diagrams.
-- [**Local Setup & Demonstration Guide**](LOCAL_SETUP.md): Step-by-step setup, LAN configuration, and troubleshooting.
-- [**TQM Continuous Improvement Document**](docs/TQM_Q08_Continuous_Improvement.md): Methodology for Q08 user satisfaction tracking.
-
----
-
-## 🔒 Security & Privacy Notice
-
-- No actual user passwords, private API keys, or production secrets are tracked in this repository.
-- Environment variables are managed locally via `.env` (template provided in `.env.example`).
-- Live database records and backups are strictly excluded by `.gitignore`.
+## Documentation Index
+- [Project Structure](docs/PROJECT_STRUCTURE.md)
+- [Release Notes (v2.1.0)](docs/RELEASE_NOTES.md)
+- [Testing & QA Report](docs/TESTING_REPORT.md)
+- [RBAC & Security Permission Matrix](docs/RBAC_PERMISSION_MATRIX.md)
+- [Dashboard Connectivity](docs/DASHBOARD_CONNECTIVITY.md)
+- [Database Changes & Migrations](docs/DATABASE_CHANGES.md)
+- [Contributing Guidelines](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
