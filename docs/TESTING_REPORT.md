@@ -12,14 +12,16 @@ Command executed:
 .venv\Scripts\python.exe -m pytest tests/ -q
 ```
 
-- **Total Collected:** `155` tests across 20 test modules
-- **Passed:** `155` (`100%`)
+- **Total Collected:** `163` tests across 22 test modules
+- **Passed:** `163` (`100%`)
 - **Failed:** `0`
 - **Skipped:** `0`
 
 ### Test Suites Executed
 | Test Module | Count | Status | Scope |
 |-------------|-------|--------|-------|
+| `tests/test_demo_accounts_loader.py` | 4 | Passed | Quick Login env flags (`ENVIRONMENT=production`, `HOSTEL_QUICK_LOGIN`), missing file, malformed JSON, valid group loading |
+| `tests/test_quick_login_12_roles.py` | 4 | Passed | 12-role Quick Login cards, auth verification, production hide toggle (`IS_PRODUCTION=True`), duplicate user & plaintext password check |
 | `tests/test_master_erp_completion.py` | 4 | Passed | All 12 dashboard views & new tabs, RBAC approval thresholds (`> ₹2,500`, `>= ₹5,000`), HR salary masking, workflows A–H, QR gate pass roundtrip, Excel `.xlsx` role export |
 | `tests/test_phase9_erp_integration.py` | 10 | Passed | Phase 9 cross-department ERP integration workflows & approvals |
 | `tests/test_phase4_erp_features.py` | 9 | Passed | Notifications, global search, audit logging, violations |
