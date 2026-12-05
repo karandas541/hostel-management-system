@@ -1,5 +1,5 @@
 ================================================================================
-HOSTEL MANAGEMENT SYSTEM - ENTERPRISE DESKTOP ERP (v2.0.0)
+HOSTEL MANAGEMENT SYSTEM - ENTERPRISE DESKTOP ERP (v2.1.0)
 Windows 64-bit Standalone Distribution
 ================================================================================
 
@@ -53,5 +53,6 @@ simply copy the "database/hostel.db" file.
 ----------------------------
 - If the application window does not appear, ensure your graphics drivers support OpenGL/DirectX.
 - For crash logs and diagnostics, inspect "crash_debug.log" in the application folder.
-- All 136 automated quality assurance tests have verified 100% passing integrity across all 12 operational roles.
+- Automated QA suite (163 pytest tests) verifies RBAC permissions, cross-department workflows, and all 12 operational dashboards.
+- For development quick-login testing in source mode, copy "dev_credentials/demo_accounts.example.json" to "dev_credentials/demo_accounts.json" (disabled when ENVIRONMENT=production).
 ================================================================================
