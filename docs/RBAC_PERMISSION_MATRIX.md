@@ -37,3 +37,6 @@ Authorization is enforced at the **service layer** (`utils/authorization.py`: `l
 - **Leave & Global Search Session Validation:**
   - `services/leave_service.py` enforces role scoping on `get_all_leaves`, `update_leave_status`, `delete_leave`, and `get_leave_statistics`.
   - `services/search_service.py` validates `actor` via `load_actor(actor)` before executing queries.
+- **Quick Login Production Safeguard (`utils/demo_accounts.py`, `flet_views/login_view.py`):**
+  - `is_quick_login_enabled()` returns `False` whenever `ENVIRONMENT=production`, `config.IS_PRODUCTION` is `True`, `HOSTEL_QUICK_LOGIN` is disabled, or `dev_credentials/demo_accounts.json` is absent.
+  - Clicking a Quick Login card fills username/password and runs full `auth_service.authenticate_user()` + `bcrypt` verification without bypassing RBAC or session tokens.
