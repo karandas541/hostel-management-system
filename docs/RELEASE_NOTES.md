@@ -28,4 +28,5 @@
 ## Upgrade & Verification Summary
 
 - Verified pre-upgrade SQLite backup stored at `database/backups/hostel_pre_master_audit_20261210_133730.db`.
-- `155` automated tests passed (`0` failed, `0` skipped) and standalone EXE `--verify` + GUI lifecycle checks passed cleanly.
+- `163` automated tests passed (`0` failed, `0` skipped) including the 12-role Quick Login and production-hide safeguards (`tests/test_quick_login_12_roles.py`, `tests/test_demo_accounts_loader.py`).
+- Standalone EXE (`HostelERP.exe --verify`) and GUI lifecycle checks passed cleanly.
